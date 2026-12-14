@@ -1,5 +1,6 @@
 #include "NetSync.h"
 #include "GameInstance.h"
+#include "FieldData.h"
 
 #include <fstream>
 #include <cstdarg>
@@ -102,7 +103,12 @@ void CNetSync::Handle_Packet(const NET_PACKET& Packet)
 			m_Members.clear();
 			const uint32_t iNum = min<uint32_t>(pWelcome->iNumOthers, MAX_PARTY);
 			for (uint32_t i = 0; i < iNum; ++i)
-				m_Members.push_back({ pWelcome->Others[i].iID, Read_Name(pWelcome->Others[i].szJob, JOB_NAME_LEN) });
+			{
+				MEMBER Member;
+				Member.iID = pWelcome->Others[i].iID;
+				Member.strJob = Read_Name(pWelcome->Others[i].szJob, JOB_NAME_LEN);
+				m_Members.push_back(std::move(Member));
+			}
 			Add_Log("참가 완료: 내 ID #%u, 먼저 온 사람 %u명", m_iMyID, iNum);
 		}
 		break;
@@ -119,9 +125,11 @@ void CNetSync::Handle_Packet(const NET_PACKET& Packet)
 	case PACKET_TYPE::S_JOIN:
 		if (const PKT_S_JOIN* pJoin = Packet.As<PKT_S_JOIN>())
 		{
-			MEMBER Member = { pJoin->Member.iID, Read_Name(pJoin->Member.szJob, JOB_NAME_LEN) };
+			MEMBER Member;
+			Member.iID = pJoin->Member.iID;
+			Member.strJob = Read_Name(pJoin->Member.szJob, JOB_NAME_LEN);
 			Add_Log("#%u %s 들어옴", Member.iID, Member.strJob.c_str());
-			m_Members.push_back(Member);
+			m_Members.push_back(std::move(Member));
 		}
 		break;
 
@@ -134,10 +142,143 @@ void CNetSync::Handle_Packet(const NET_PACKET& Packet)
 		}
 		break;
 
-	default:
-		/* 3단계부터: 게임 패킷(위치 등)은 레벨로 넘긴다. 지금은 버림 */
+	case PACKET_TYPE::STATE:
+		if (const PKT_STATE* pState = Packet.As<PKT_STATE>())
+			On_State(*pState);
 		break;
+
+	default:
+		break;		/* 모르는 종류(새 버전 패킷 등)는 버린다 */
 	}
+}
+
+void CNetSync::On_State(const PKT_STATE& State)
+{
+	/* 명단에 없는 사람(JOIN보다 먼저 온 패킷 등)은 버린다. 위치는 초당 20번 오니 하나 버려도 곧 다음 것이 온다 */
+	MEMBER* pMember = Find_Member(State.Relay.iSenderID);
+	if (!pMember)
+		return;
+
+	SNAPSHOT Snapshot;
+	Snapshot.fTime = State.iTimeMs / 1000.0;
+	Snapshot.vPos = float3_t(State.fX, State.fY, State.fZ);
+	Snapshot.fDir = State.iDir < 0 ? -1.f : 1.f;
+	Snapshot.strClip = Read_Name(State.szClip, sizeof(State.szClip));
+	Snapshot.fClipTime = State.fClipTime;
+
+	/* 시계 차이: (내가 받은 시각 - 상대가 보낸 시각)은 "두 시계의 차 + 전달 지연"이다.
+	   지연은 항상 0 이상이므로 지금까지 중 가장 작은 값이 실제 시계 차에 가장 가깝다 */
+	const f64_t fOffset = Now() - Snapshot.fTime;
+	if (!pMember->hasClockOffset || fOffset < pMember->fClockOffset)
+	{
+		pMember->fClockOffset = fOffset;
+		pMember->hasClockOffset = true;
+	}
+
+	/* 레벨이 바뀌면 이전 레벨 스냅숏과 보간하지 않도록 비운다 (다른 맵 좌표끼리 섞이면 미끄러져 보임) */
+	if (pMember->iLevel != State.iLevel)
+		pMember->Snapshots.clear();
+	pMember->iLevel = State.iLevel;
+
+	/* TCP라 순서는 지켜진다. 그래도 시각이 거꾸로면(상대가 재시작 등) 버린다 */
+	if (!pMember->Snapshots.empty() && Snapshot.fTime <= pMember->Snapshots.back().fTime)
+		return;
+
+	pMember->Snapshots.push_back(std::move(Snapshot));
+	++pMember->iNumStates;
+
+	while (pMember->Snapshots.size() > 2 && pMember->Snapshots.front().fTime < pMember->Snapshots.back().fTime - SNAPSHOT_KEEP)
+		pMember->Snapshots.pop_front();
+}
+
+void CNetSync::Send_LocalState(uint8_t iLevel, const float3_t& vPos, f32_t fDir, const string& strClip, f32_t fClipTime)
+{
+	/* 받을 사람이 없으면 보내지 않는다 (누가 들어오면 JOIN을 받은 다음 프레임부터 보냄) */
+	if (!Is_Online() || m_Members.empty())
+		return;
+
+	/* 다음 보낼 시각을 정확히 0.05초씩 미룬다.
+	   "지난번 보낸 지 0.05초 지났나"로 재면 60fps(한 프레임 0.0167초)에서 0.05에 살짝 못 미친 프레임을 건너뛰어
+	   4프레임(0.067초)마다 보내는 경우가 생겨 초당 17~18번이 된다 */
+	const f64_t fNow = Now();
+	if (m_fLastSendTime >= 0.0 && fNow < m_fLastSendTime + SEND_INTERVAL)
+		return;
+	m_fLastSendTime = (m_fLastSendTime < 0.0 || fNow - m_fLastSendTime > SEND_INTERVAL * 3.0)
+		? fNow									/* 처음이거나 오래 멈췄다 오면(로딩 등) 지금부터 다시 */
+		: m_fLastSendTime + SEND_INTERVAL;
+
+	auto State = Make_Packet<PKT_STATE>(PACKET_TYPE::STATE);
+	State.iTimeMs = static_cast<uint32_t>(fNow * 1000.0);
+	State.iLevel = iLevel;
+	State.iDir = fDir < 0.f ? -1 : 1;
+	State.fX = vPos.x;
+	State.fY = vPos.y;
+	State.fZ = vPos.z;
+	State.fClipTime = fClipTime;
+	Copy_Name(State.szClip, sizeof(State.szClip), strClip.c_str());
+
+	if (CGameInstance::Get().Net_Send(&State, sizeof(State)))
+		++m_iNumSent;
+}
+
+bool_t CNetSync::Sample_Pose(uint16_t iID, REMOTE_POSE& Out) const
+{
+	const MEMBER* pMember = Find_Member(iID);
+	if (!pMember || pMember->Snapshots.empty())
+		return false;
+
+	const deque<SNAPSHOT>& Snaps = pMember->Snapshots;
+
+	/* 그릴 시각을 상대 시계로: 지금 - 시계 차 - 지연 */
+	const f64_t fRenderTime = Now() - pMember->fClockOffset - INTERP_DELAY;
+
+	/* fRenderTime을 사이에 둔 두 스냅숏 [i, i+1] 찾기 */
+	size_t i = 0;
+	while (i + 1 < Snaps.size() && Snaps[i + 1].fTime <= fRenderTime)
+		++i;
+
+	const SNAPSHOT& A = Snaps[i];
+	Out.fDir = A.fDir;
+	Out.strClip = A.strClip;
+
+	if (i + 1 >= Snaps.size() || fRenderTime <= A.fTime)
+	{
+		/* 그릴 시각이 받은 것보다 앞(처음) 또는 뒤(다음 패킷이 늦음): 그 스냅숏에 멈춰 있는다.
+		   예측(외삽)은 하지 않는다 → 상대가 멈췄는데 앞으로 미끄러져 가는 일이 없음. 애니메이션 시간만 잠깐(최대 0.25초) 흘려 준다 */
+		Out.vPos = A.vPos;
+		Out.fClipTime = A.fClipTime + static_cast<f32_t>(min(max(fRenderTime - A.fTime, 0.0), 0.25));
+		return true;
+	}
+
+	/* 보간: A와 B 사이에서 fRenderTime이 차지하는 비율 t (0~1) */
+	const SNAPSHOT& B = Snaps[i + 1];
+	const f32_t t = static_cast<f32_t>((fRenderTime - A.fTime) / (B.fTime - A.fTime));
+	XMStoreFloat3(&Out.vPos, XMVectorLerp(XMLoadFloat3(&A.vPos), XMLoadFloat3(&B.vPos), t));
+
+	/* 클립 시간: A부터 흐른 만큼 더한다. B도 같은 클립인데 B의 시간이 더 작으면(히트스톱 등으로 멈춤) B를 넘지 않게 */
+	Out.fClipTime = A.fClipTime + static_cast<f32_t>(fRenderTime - A.fTime);
+	if (B.strClip == A.strClip && B.fClipTime >= A.fClipTime)
+		Out.fClipTime = min(Out.fClipTime, B.fClipTime);
+
+	return true;
+}
+
+const CNetSync::MEMBER* CNetSync::Find_Member(uint16_t iID) const
+{
+	for (auto& Member : m_Members)
+		if (Member.iID == iID)
+			return &Member;
+	return nullptr;
+}
+
+CNetSync::MEMBER* CNetSync::Find_Member(uint16_t iID)
+{
+	return const_cast<MEMBER*>(static_cast<const CNetSync*>(this)->Find_Member(iID));
+}
+
+f64_t CNetSync::Now() const
+{
+	return chrono::duration<f64_t>(chrono::steady_clock::now() - m_StartTime).count();
 }
 
 void CNetSync::Reset_Party()
@@ -178,9 +319,12 @@ void CNetSync::Render_ImGui()
 
 	if (Is_Online())
 	{
-		ImGui::TextColored(ImVec4(0.4f, 1.f, 0.4f, 1.f), "Me #%u %s", m_iMyID, m_strJob.c_str());
+		ImGui::TextColored(ImVec4(0.4f, 1.f, 0.4f, 1.f), "Me #%u %s  보냄 %u", m_iMyID, m_strJob.c_str(), m_iNumSent);
 		for (auto& Member : m_Members)
-			ImGui::Text("   #%u %s", Member.iID, Member.strJob.c_str());
+		{
+			const char* pLevel = Member.iLevel == 0xFF ? "?" : Get_LevelName(static_cast<LEVEL>(Member.iLevel));
+			ImGui::Text("   #%u %s  [%s]  받음 %u, 쌓인 스냅숏 %zu", Member.iID, Member.strJob.c_str(), pLevel, Member.iNumStates, Member.Snapshots.size());
+		}
 	}
 	else
 		ImGui::TextDisabled("offline");

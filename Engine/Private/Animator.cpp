@@ -97,6 +97,38 @@ void CAnimator::Play(const string& strClipName, bool_t isRestart)
 	m_isFinished = false;
 }
 
+void CAnimator::Seek(f32_t fTime)
+{
+	if (!m_pClip || m_pClip->fFps <= 0.f)
+		return;
+
+	const uint32_t iLength = Get_ClipLength();
+	const f32_t fTotal = m_pClip->Get_FrameStartTime(iLength);	/* 클립 전체 길이 (hold 포함) */
+
+	fTime = max(0.f, fTime);
+	m_isFinished = false;
+	if (fTime >= fTotal)
+	{
+		if (m_pClip->isLoop && fTotal > 0.f)
+			fTime = fmodf(fTime, fTotal);
+		else
+		{
+			m_iFrame = m_pClip->iEnd;
+			m_fTimeAcc = 0.f;
+			m_isFinished = true;
+			return;
+		}
+	}
+
+	/* fTime이 들어가는 프레임 찾기 */
+	uint32_t iLocal = 0;
+	while (iLocal + 1 < iLength && m_pClip->Get_FrameStartTime(iLocal + 1) <= fTime)
+		++iLocal;
+
+	m_iFrame = m_pClip->iStart + iLocal;
+	m_fTimeAcc = fTime - m_pClip->Get_FrameStartTime(iLocal);
+}
+
 void CAnimator::Update(f32_t fTimeDelta)
 {
 	if (!m_pClip || m_isFinished || m_isPaused || m_pClip->fFps <= 0.f)

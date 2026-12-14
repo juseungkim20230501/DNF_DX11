@@ -213,9 +213,15 @@ namespace Server
 		if (!pSession->Is_Joined())
 			return;
 
-		/* 서버가 직접 처리하지 않는 패킷은 받은 그대로 다른 사람에게 전달(릴레이).
-		   서버는 내용을 해석하지 않으므로 3단계 이후 패킷이 늘어도 서버 코드는 거의 안 바뀐다 */
-		Send_To_Others(pSession, Packet.Bytes.data(), static_cast<uint32_t>(Packet.Bytes.size()));
+		/* 서버가 직접 처리하지 않는 패킷은 다른 사람에게 전달(릴레이). 서버는 내용을 해석하지 않으므로 패킷이 늘어도 서버 코드는 거의 안 바뀐다.
+		   단, 머리 뒤 보낸 사람 ID 칸은 서버가 아는 진짜 ID로 덮어쓴다 (클라가 다른 사람인 척 보내도 소용없게) */
+		if (Packet.Bytes.size() < sizeof(RELAY_HEADER))
+			return;
+
+		std::vector<char> Bytes = Packet.Bytes;
+		const uint16_t iSenderID = pSession->Get_ID();
+		std::memcpy(Bytes.data() + offsetof(RELAY_HEADER, iSenderID), &iSenderID, sizeof(iSenderID));
+		Send_To_Others(pSession, Bytes.data(), static_cast<uint32_t>(Bytes.size()));
 	}
 
 	void CServer::On_Hello(const std::shared_ptr<CSession>& pSession, const NET_PACKET& Packet)

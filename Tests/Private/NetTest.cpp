@@ -275,11 +275,15 @@ static void Test_Server()
 	CHECK(ok && p.As<PKT_S_JOIN>()->Member.iID == idB && Read_Name(p.As<PKT_S_JOIN>()->Member.szJob, JOB_NAME_LEN) == "slayer", "A: B가 들어왔다는 JOIN");
 	CHECK(B.Nothing(), "B: 자기 자신의 JOIN은 안 받음");
 
-	/* 릴레이: 서버가 모르는 종류는 보낸 사람 빼고 그대로 전달 */
+	/* 릴레이: 서버가 직접 처리하지 않는 종류는 보낸 사람 빼고 전달. 보낸 사람 ID 칸(머리 뒤 2바이트)만 서버가 진짜 ID로 덮어씀 */
 	auto relay = Raw_Packet(100, 20, 'r');
+	const uint16_t fakeID = 999;
+	memcpy(relay.data() + offsetof(RELAY_HEADER, iSenderID), &fakeID, sizeof(fakeID));		/* 다른 사람인 척 */
 	A.pNet->Send(relay.data(), uint32_t(relay.size()));
 	ok = B.Wait(PACKET_TYPE(100), p);
-	CHECK(ok && p.Bytes == relay, "A가 보낸 패킷이 B에게 바이트 그대로 전달 (릴레이)");
+	auto expect = relay;
+	memcpy(expect.data() + offsetof(RELAY_HEADER, iSenderID), &idA, sizeof(idA));
+	CHECK(ok && p.Bytes == expect, "A가 보낸 패킷이 B에게 전달 (내용 그대로, 보낸 사람 ID만 서버가 A로 고침 = 위조 불가)");
 	CHECK(A.Nothing(), "보낸 A에게는 돌아오지 않음");
 
 	{	/* 참가 전 패킷은 버림 + 버전 거절 */

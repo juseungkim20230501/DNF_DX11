@@ -64,6 +64,10 @@ void CPlayer::Priority_Update(f32_t fTimeDelta)
 
 void CPlayer::Update(f32_t fTimeDelta)
 {
+	/* 원격 플레이어: 레벨이 Apply_NetPose로 위치·애니메이션을 넣어 준다. 여기서는 아무것도 계산하지 않는다 */
+	if (!m_isLocal)
+		return;
+
 	/* 미리보기: 고른 클립만 재생. 일시정지·한 프레임씩은 애니메이터가 처리 */
 	if (m_isPreview)
 	{
@@ -303,6 +307,19 @@ void CPlayer::Reset_Motion()
 	float3_t vPosition = Get_Position();
 	vPosition.z = 0.f;
 	Set_Position(vPosition);
+}
+
+void CPlayer::Apply_NetPose(const float3_t& vPos, f32_t fDir, const string& strClip, f32_t fClipTime)
+{
+	if (m_isLocal)
+		return;
+
+	Set_Position(vPos);
+	m_fDir = fDir;
+
+	/* 같은 클립이면 Play는 아무것도 안 하고, 다른 클립이면 처음부터 → 바로 Seek으로 받은 시간에 맞춘다 */
+	m_pAnimatorCom->Play(strClip);
+	m_pAnimatorCom->Seek(fClipTime);
 }
 
 PLAYER_INPUT CPlayer::Gather_Input() const

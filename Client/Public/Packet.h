@@ -10,6 +10,7 @@
    - 패킷 모양을 바꾸면 PROTOCOL_VERSION을 올린다 → 버전이 다른 클라는 서버가 받지 않음 */
 
 #include <cstdint>
+#include <cstddef>
 #include <cstring>
 #include <string>
 #include "PacketAssembler.h"		/* Engine: PACKET_HEADER, NET_PACKET */
@@ -19,10 +20,11 @@ namespace Client
 	using Engine::PACKET_HEADER;
 	using Engine::NET_PACKET;
 
-	constexpr uint16_t PROTOCOL_VERSION = 1;
+	constexpr uint16_t PROTOCOL_VERSION = 2;		/* 2: STATE 추가 */
 	constexpr uint16_t DEFAULT_PORT = 7777;
 	constexpr uint32_t MAX_PARTY = 4;			/* 한 서버 최대 인원 (목표는 2명, 여유로 4) */
 	constexpr uint32_t JOB_NAME_LEN = 16;
+	constexpr uint32_t CLIP_NAME_LEN = 24;
 
 	/* 이름: C_ = 클라 → 서버, S_ = 서버 → 클라 */
 	enum class PACKET_TYPE : uint16_t
@@ -32,6 +34,11 @@ namespace Client
 		S_REJECT,			/* 받지 않음(버전 다름·인원 초과) → 서버가 곧 연결을 끊음 */
 		S_JOIN,				/* 다른 사람이 들어옴 */
 		S_LEAVE,			/* 다른 사람이 나감 */
+
+		/* ---- 여기부터 릴레이 패킷: 클라가 보내면 서버가 보낸 사람 빼고 전달 ----
+		   모양 규칙: 머리 바로 뒤에 uint16 보낸 사람 ID(RELAY_HEADER). 클라는 0으로 보내고 서버가 진짜 ID로 덮어쓴다
+		   → 다른 사람인 척 보낼 수 없다 */
+		STATE = 100,		/* 내 위치·방향·애니메이션 (초당 20번) */
 		END
 	};
 
@@ -76,15 +83,37 @@ namespace Client
 		PACKET_HEADER	Header;
 		uint16_t		iID = 0;
 	} PKT_S_LEAVE;
+
+	/* 릴레이 패킷 공통 앞부분 */
+	typedef struct tagRelayHeader
+	{
+		PACKET_HEADER	Header;
+		uint16_t		iSenderID = 0;		/* 서버가 채움 */
+	} RELAY_HEADER;
+
+	/* 위치 상태 (52바이트 × 초당 20번 ≈ 1KB/초)
+	   받는 쪽은 이 값들을 시각과 함께 쌓아 두고 0.1초 늦게, 두 값 사이를 채워(보간) 그린다 */
+	typedef struct tagPktState
+	{
+		RELAY_HEADER	Relay;
+		uint32_t		iTimeMs = 0;		/* 보낸 쪽 시계(ms). 받는 쪽이 스냅숏 사이 간격을 정확히 알기 위해 (받은 시각은 프레임 단위로 뭉쳐서 부정확) */
+		uint8_t			iLevel = 0;			/* 어느 레벨에 있나 (LEVEL 값). 다른 레벨이면 안 그린다 */
+		int8_t			iDir = 1;			/* 1 오른쪽, -1 왼쪽 */
+		float			fX = 0.f, fY = 0.f, fZ = 0.f;	/* x 좌우, y 깊이, z 높이 */
+		float			fClipTime = 0.f;	/* 클립 시작부터 흐른 시간 → 받는 쪽이 같은 프레임으로 맞춤 */
+		char			szClip[CLIP_NAME_LEN] = {};
+	} PKT_STATE;
 #pragma pack(pop)
 
 	/* 머리(크기·종류)를 채운 빈 패킷을 만든다. 예: auto Pkt = Make_Packet<PKT_C_HELLO>(PACKET_TYPE::C_HELLO); */
 	template<typename T>
 	T Make_Packet(PACKET_TYPE eType)
 	{
+		static_assert(sizeof(T) >= sizeof(PACKET_HEADER), "packet must start with PACKET_HEADER");
 		T Packet{};
-		Packet.Header.iSize = static_cast<uint16_t>(sizeof(T));
-		Packet.Header.iType = static_cast<uint16_t>(eType);
+		/* 모든 패킷은 맨 앞이 머리(일반 패킷은 Header, 릴레이 패킷은 Relay.Header)라서 이름 대신 맨 앞 4바이트에 쓴다 */
+		const PACKET_HEADER Header = { static_cast<uint16_t>(sizeof(T)), static_cast<uint16_t>(eType) };
+		std::memcpy(&Packet, &Header, sizeof(Header));
 		return Packet;
 	}
 
@@ -101,4 +130,6 @@ namespace Client
 	}
 
 	static_assert(sizeof(PACKET_HEADER) == 4, "packet header must be 4 bytes");
+	static_assert(sizeof(RELAY_HEADER) == 6, "relay header must be 6 bytes");
+	static_assert(sizeof(PKT_STATE) == 52, "state packet size changed: check PROTOCOL_VERSION");
 }

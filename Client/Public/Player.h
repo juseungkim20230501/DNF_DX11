@@ -55,6 +55,10 @@ public:
 public:
 	uint32_t Get_PlayerID() const { return m_iPlayerID; }
 	bool_t Is_Local() const { return m_isLocal; }
+
+	/* 원격 플레이어 전용: 네트워크로 받은(보간한) 위치·방향·애니메이션을 그대로 적용한다.
+	   원격은 입력·물리·상태 기계를 돌리지 않는 "꼭두각시" → 상대 화면과 같은 모습을 보여 주기만 한다 */
+	void Apply_NetPose(const float3_t& vPos, f32_t fDir, const string& strClip, f32_t fClipTime);
 	STATE Get_State() const { return m_eState; }
 
 	/* 마을에서는 끄고 던전에서는 켠다 (방 데이터가 정한다) */

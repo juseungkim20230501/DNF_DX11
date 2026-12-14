@@ -58,10 +58,6 @@ HRESULT CLevel_Field::Initialize(LEVEL eLevel, LEVEL ePrevLevel)
 	if (FAILED(Ready_Layer_Player(TEXT("Layer_Player"))))
 		return E_FAIL;
 
-	/* 몬스터 AI 대상 = 방의 플레이어 전원 (원격 포함, 가장 가까운 쪽을 노린다) */
-	for (auto& pPlayer : m_Players)
-		m_PlayerActors.push_back(pPlayer);
-
 	/* 카메라: 맵 폭으로 막고, 처음에는 로컬 플레이어가 가운데 오게 */
 	m_Camera.fMapLeft = 0.f;
 	m_Camera.fMapRight = m_Data.fWidth;
@@ -82,11 +78,13 @@ void CLevel_Field::Update(f32_t fTimeDelta)
 
 	/* 레벨 Update는 오브젝트 Update·Late_Update 뒤에 불린다 → 이번 프레임 위치·애니메이션 프레임 기준으로 판정 */
 	Remove_DeadMonsters();
+	Sync_RemotePlayers();		/* 원격 플레이어 생성·삭제·위치 적용 (네트워크) */
 	Check_Hits(fTimeDelta);
 	Check_Clear(fTimeDelta);
 	Update_DungeonSelect();
 	Check_Portals();
 	Update_Camera();
+	Send_LocalState();			/* 이번 프레임 결과(위치·클립)를 보낸다 (초당 20번으로 제한) */
 
 	/* 레벨 바꾸기는 맨 마지막: Change_Level이 이 레벨 객체를 지우므로 이후 멤버를 건드리면 안 된다.
 	   이번 프레임에 렌더러에 올라간 오브젝트는 렌더 목록의 shared_ptr로 이 프레임까지 살아 있다 */
@@ -114,6 +112,13 @@ HRESULT CLevel_Field::Render()
 	}
 	if (CNetSync::Get().Is_Online())
 		strTitle += " net #" + to_string(CNetSync::Get().Get_MyID()) + " +" + to_string(CNetSync::Get().Get_Members().size());
+	for (auto& pPlayer : m_Players)		/* 원격 캐릭터 위치 (자동 테스트가 상대 창의 내 위치와 비교) */
+	{
+		if (pPlayer->Is_Local())
+			continue;
+		const float3_t vPos = pPlayer->Get_Position();
+		strTitle += " | #" + to_string(pPlayer->Get_PlayerID()) + " (" + to_string(static_cast<int32_t>(vPos.x)) + ", " + to_string(static_cast<int32_t>(vPos.y)) + ") " + pPlayer->Get_Animator()->Get_ClipName();
+	}
 	SetWindowTextA(g_hWnd, strTitle.c_str());
 #endif
 
@@ -219,41 +224,106 @@ HRESULT CLevel_Field::Ready_Layer_Monster(const wstring_t& strLayerTag)
 
 HRESULT CLevel_Field::Ready_Layer_Player(const wstring_t& strLayerTag)
 {
-	/* 0번: 로컬(키보드), 1번: 원격 자리 확인용 (입력 없음, 네트워크 단계에서 패킷이 채운다) */
-	struct SPAWN { const tchar_t* pPrototypeTag; float3_t vPosition; bool_t isLocal; };
-	/* 시작 위치 = 레벨 데이터 "spawns"에서 이전 레벨 이름으로 찾는다 (엘븐가드로 돌아오면 던전 입구 앞) */
-	const float3_t vSpawn = m_Data.Get_Spawn(m_ePrevLevel);
-	const SPAWN Spawns[] = {
-		{ TEXT("Prototype_GameObject_Asura"), vSpawn, true },
-		{ TEXT("Prototype_GameObject_Asura"), float3_t(vSpawn.x - 60.f, max(vSpawn.y - 40.f, g_fFloorTop), 0.f), false },
-	};
+	/* 처음에는 로컬(키보드) 플레이어 하나만. 원격 플레이어는 같은 레벨에 있는 파티원이 생기면 Sync_RemotePlayers가 만든다.
+	   시작 위치 = 레벨 데이터 "spawns"에서 이전 레벨 이름으로 찾는다 (엘븐가드로 돌아오면 던전 입구 앞) */
+	if (!Add_Player(true, 0, m_Data.Get_Spawn(m_ePrevLevel), 1.f))
+		return E_FAIL;
 
-	for (uint32_t i = 0; i < size(Spawns); ++i)
-	{
-		CPlayer::PLAYER_DESC Desc{};
-		Desc.vPosition = Spawns[i].vPosition;
-		Desc.fDir = 1.f;
-		Desc.iPlayerID = i;
-		Desc.isLocal = Spawns[i].isLocal;
-
-		shared_ptr<CGameObject> pGameObject = { nullptr };
-
-		if (FAILED(CGameInstance::Get().Add_GameObject_to_Layer(ETOUI(LEVEL::STATIC), Spawns[i].pPrototypeTag,
-			ETOUI(m_eLevel), strLayerTag, &Desc, &pGameObject)))
-			return E_FAIL;
-
-		auto pPlayer = static_pointer_cast<CPlayer>(pGameObject);
-		pPlayer->Set_SkillEnabled(m_isSkillEnabled);
-
-		if (Spawns[i].isLocal)
-			m_iLocalPlayer = i;
-
-		m_Players.push_back(pPlayer);
-	}
-
+	m_iLocalPlayer = 0;
 	m_iSelectedPlayer = m_iLocalPlayer;
 
 	return S_OK;
+}
+
+shared_ptr<CPlayer> CLevel_Field::Add_Player(bool_t isLocal, uint32_t iPlayerID, const float3_t& vPosition, f32_t fDir)
+{
+	CPlayer::PLAYER_DESC Desc{};
+	Desc.vPosition = vPosition;
+	Desc.fDir = fDir;
+	Desc.iPlayerID = iPlayerID;		/* 로컬 0, 원격 = 네트워크 ID (1부터) */
+	Desc.isLocal = isLocal;
+
+	shared_ptr<CGameObject> pGameObject = { nullptr };
+	if (FAILED(CGameInstance::Get().Add_GameObject_to_Layer(ETOUI(LEVEL::STATIC), TEXT("Prototype_GameObject_Asura"),
+		ETOUI(m_eLevel), TEXT("Layer_Player"), &Desc, &pGameObject)))
+		return nullptr;
+
+	auto pPlayer = static_pointer_cast<CPlayer>(pGameObject);
+	pPlayer->Set_SkillEnabled(m_isSkillEnabled);
+
+	m_Players.push_back(pPlayer);
+	m_PlayerActors.push_back(pPlayer);		/* 몬스터 AI가 노리는 대상 (원격 포함) */
+	return pPlayer;
+}
+
+void CLevel_Field::Sync_RemotePlayers()
+{
+	const CNetSync& Net = CNetSync::Get();
+	const uint8_t iMyLevel = static_cast<uint8_t>(m_eLevel);
+
+	/* 1) 나갔거나 다른 레벨로 간 사람의 캐릭터를 지운다 (Set_Dead → 레이어가 다음 Update 뒤에 뺀다) */
+	for (size_t i = m_Players.size(); i-- > 0;)
+	{
+		const shared_ptr<CPlayer> pPlayer = m_Players[i];
+		if (pPlayer->Is_Local())
+			continue;
+
+		const CNetSync::MEMBER* pMember = Net.Find_Member(static_cast<uint16_t>(pPlayer->Get_PlayerID()));
+		if (Net.Is_Online() && pMember && pMember->iLevel == iMyLevel)
+			continue;
+
+		pPlayer->Set_Dead();
+		m_PlayerActors.erase(remove(m_PlayerActors.begin(), m_PlayerActors.end(), pPlayer), m_PlayerActors.end());
+		m_Players.erase(m_Players.begin() + i);
+	}
+
+	/* 2) 같은 레벨에 있는데 아직 캐릭터가 없는 사람 → 받은 위치에 만든다 */
+	if (Net.Is_Online())
+	{
+		for (const auto& Member : Net.Get_Members())
+		{
+			if (Member.iLevel != iMyLevel)
+				continue;
+
+			const bool_t isExist = any_of(m_Players.begin(), m_Players.end(), [&Member](const shared_ptr<CPlayer>& pPlayer)
+				{ return !pPlayer->Is_Local() && pPlayer->Get_PlayerID() == Member.iID; });
+			if (isExist)
+				continue;
+
+			CNetSync::REMOTE_POSE Pose;
+			if (Net.Sample_Pose(Member.iID, Pose))
+				Add_Player(false, Member.iID, Pose.vPos, Pose.fDir);
+		}
+	}
+
+	/* 3) 원격 캐릭터에 보간한 위치·애니메이션 적용 */
+	for (auto& pPlayer : m_Players)
+	{
+		if (pPlayer->Is_Local())
+			continue;
+
+		CNetSync::REMOTE_POSE Pose;
+		if (Net.Sample_Pose(static_cast<uint16_t>(pPlayer->Get_PlayerID()), Pose))
+			pPlayer->Apply_NetPose(Pose.vPos, Pose.fDir, Pose.strClip, Pose.fClipTime);
+	}
+
+	/* 목록이 바뀌었을 수 있으니 로컬·선택 번호를 다시 맞춘다 */
+	for (uint32_t i = 0; i < m_Players.size(); ++i)
+		if (m_Players[i]->Is_Local())
+			m_iLocalPlayer = i;
+	if (m_iSelectedPlayer >= m_Players.size())
+		m_iSelectedPlayer = m_iLocalPlayer;
+}
+
+void CLevel_Field::Send_LocalState()
+{
+	if (m_iLocalPlayer >= m_Players.size())
+		return;
+
+	const shared_ptr<CPlayer>& pPlayer = m_Players[m_iLocalPlayer];
+	const shared_ptr<CAnimator> pAnimator = pPlayer->Get_Animator();
+	CNetSync::Get().Send_LocalState(static_cast<uint8_t>(m_eLevel), pPlayer->Get_Position(), pPlayer->Get_Dir(),
+		pAnimator->Get_ClipName(), pAnimator->Get_ClipTime());
 }
 
 shared_ptr<CPlayer> CLevel_Field::Get_SelectedPlayer() const

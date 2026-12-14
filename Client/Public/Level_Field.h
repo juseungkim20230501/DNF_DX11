@@ -44,7 +44,7 @@ private:
 	static constexpr f32_t CLEAR_RETURN_TIME = { 3.f };
 
 	f32_t m_fTimeDelta = {};
-	/* 같은 방의 플레이어들. [m_iLocalPlayer]만 키보드를 읽는다 (나머지는 네트워크 단계에서 패킷으로 갱신) */
+	/* 같은 방의 플레이어들. [m_iLocalPlayer]만 키보드를 읽는다. 나머지는 원격(네트워크로 받은 위치를 그대로 보여 줌) */
 	vector<shared_ptr<class CPlayer>> m_Players;
 	vector<shared_ptr<class CActor>> m_Monsters;
 	vector<shared_ptr<class CActor>> m_PlayerActors;	/* 몬스터 AI가 노리는 대상 (m_Players와 같은 객체) */
@@ -70,6 +70,11 @@ private:
 	void Update_DungeonSelect();
 	HRESULT Ready_Layer_Monster(const wstring_t& strLayerTag);
 	HRESULT Ready_Layer_Player(const wstring_t& strLayerTag);
+	shared_ptr<class CPlayer> Add_Player(bool_t isLocal, uint32_t iPlayerID, const float3_t& vPosition, f32_t fDir);
+
+private: /* 네트워크 */
+	void Sync_RemotePlayers();
+	void Send_LocalState();
 
 private:
 	void Check_Hits(f32_t fTimeDelta);

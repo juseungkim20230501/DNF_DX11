@@ -34,6 +34,9 @@ public:
 public:
 	void Play(const string& strClipName, bool_t isRestart = false);
 	void Update(f32_t fTimeDelta);
+	/* 클립 시작부터 fTime초 지점으로 바로 옮긴다 (반복 클립은 길이로 나눈 나머지, 아니면 끝 프레임에서 멈춤).
+	   네트워크 원격 캐릭터처럼 "받은 클립 시간"을 그대로 보여 줄 때 쓴다 */
+	void Seek(f32_t fTime);
 	void Step(int32_t iDelta);
 	HRESULT Save() const;
 
