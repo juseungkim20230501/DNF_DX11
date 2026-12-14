@@ -35,6 +35,7 @@ void CNetSync::Initialize()
 
 void CNetSync::Connect()
 {
+	m_fLastConnectTime = Now();
 	Reset_Party();
 	Add_Log("접속 시도 %s:%u", m_strIP.c_str(), m_iPort);
 	CGameInstance::Get().Net_Connect(m_strIP, m_iPort);
@@ -61,6 +62,12 @@ void CNetSync::Update()
 		On_StateChanged(eState);
 	}
 
+	/* 자동 재접속: 서버가 없었거나 끊겼으면 일정 간격으로 다시 시도 (서버를 나중에 켜거나 재시작해도 게임을 다시 켤 필요 없음).
+	   직접 끊었거나(Disconnect 버튼) 서버가 거절했으면(버전·인원) IDLE이라 다시 시도하지 않는다 */
+	const bool_t isLost = (CNetClient::STATE::CONNECT_FAILED == eState || CNetClient::STATE::DISCONNECTED == eState);
+	if (m_isAutoConnect && isLost && Now() - m_fLastConnectTime >= RECONNECT_INTERVAL)
+		Connect();
+
 	m_Received.clear();
 	GameInstance.Net_PopPackets(m_Received);
 	for (auto& Packet : m_Received)
@@ -81,7 +88,7 @@ void CNetSync::On_StateChanged(CNetClient::STATE eState)
 		break;
 	}
 	case CNetClient::STATE::CONNECT_FAILED:
-		Add_Log("서버 없음 → 오프라인으로 진행");
+		Add_Log("서버 없음 → 오프라인으로 진행 (%.0f초마다 다시 시도)", RECONNECT_INTERVAL);
 		break;
 	case CNetClient::STATE::DISCONNECTED:
 		Add_Log("서버와 연결 끊김 → 오프라인");
@@ -180,6 +187,7 @@ void CNetSync::On_State(const PKT_STATE& State)
 	Snapshot.strClip = Read_Name(State.szClip, sizeof(State.szClip));
 	Snapshot.fClipTime = State.fClipTime;
 	Snapshot.fLevelTime = State.iLevelTimeMs / 1000.f;
+	Snapshot.isHittable = (State.iFlags & STATE_FLAG_HITTABLE) != 0;
 
 	/* 시계 차이: (내가 받은 시각 - 상대가 보낸 시각)은 "두 시계의 차 + 전달 지연"이다.
 	   지연은 항상 0 이상이므로 지금까지 중 가장 작은 값이 실제 시계 차에 가장 가깝다 */
@@ -454,7 +462,7 @@ void CNetSync::Pop_Hits(uint8_t iLevel, vector<NET_HIT>& Out)
 	m_PendingHits.clear();
 }
 
-void CNetSync::Send_LocalState(uint8_t iLevel, const float3_t& vPos, f32_t fDir, const string& strClip, f32_t fClipTime)
+void CNetSync::Send_LocalState(uint8_t iLevel, const float3_t& vPos, f32_t fDir, const string& strClip, f32_t fClipTime, bool_t isHittable)
 {
 	/* 받을 사람이 없으면 보내지 않는다 (누가 들어오면 JOIN을 받은 다음 프레임부터 보냄) */
 	if (!Is_Online() || m_Members.empty())
@@ -474,6 +482,7 @@ void CNetSync::Send_LocalState(uint8_t iLevel, const float3_t& vPos, f32_t fDir,
 	State.iTimeMs = static_cast<uint32_t>(fNow * 1000.0);
 	State.iLevel = iLevel;
 	State.iDir = fDir < 0.f ? -1 : 1;
+	State.iFlags = isHittable ? STATE_FLAG_HITTABLE : 0;
 	State.fX = vPos.x;
 	State.fY = vPos.y;
 	State.fZ = vPos.z;
@@ -503,6 +512,7 @@ bool_t CNetSync::Sample_Pose(uint16_t iID, REMOTE_POSE& Out) const
 
 	const SNAPSHOT& A = Snaps[i];
 	Out.fDir = A.fDir;
+	Out.isHittable = A.isHittable;
 	Out.strClip = A.strClip;
 
 	if (i + 1 >= Snaps.size() || fRenderTime <= A.fTime)

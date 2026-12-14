@@ -50,7 +50,8 @@ public:
 	/* 미리보기 중이면 지금 클립을 쓰는 동작 (박스 위치 맞추기용) */
 	virtual const ACTION_DESC* Get_ShownAction() const override;
 	/* 미리보기 중에는 맞지 않는다 */
-	virtual bool_t Is_Hittable() const override { return !m_isPreview && __super::Is_Hittable(); }
+	/* 원격 플레이어는 그 사람의 클라가 보낸 값 (HP는 각자 자기 PC에서만 바뀌므로 여기서는 알 수 없음) */
+	virtual bool_t Is_Hittable() const override { return m_isLocal ? (!m_isPreview && __super::Is_Hittable()) : m_isNetHittable; }
 
 public:
 	uint32_t Get_PlayerID() const { return m_iPlayerID; }
@@ -58,7 +59,7 @@ public:
 
 	/* 원격 플레이어 전용: 네트워크로 받은(보간한) 위치·방향·애니메이션을 그대로 적용한다.
 	   원격은 입력·물리·상태 기계를 돌리지 않는 "꼭두각시" → 상대 화면과 같은 모습을 보여 주기만 한다 */
-	void Apply_NetPose(const float3_t& vPos, f32_t fDir, const string& strClip, f32_t fClipTime);
+	void Apply_NetPose(const float3_t& vPos, f32_t fDir, const string& strClip, f32_t fClipTime, bool_t isHittable);
 
 	/* 원격 플레이어 전용: 받은 동작 시작을 건다 (이펙트·투사체·버프·슈퍼아머가 동작 데이터대로 나옴, 판정 결과는 버림) */
 	void Apply_NetAction(const string& strAction, bool_t isCancel);
@@ -160,6 +161,7 @@ protected:
 	vector<STARTED_ACTION> m_StartedActions;	/* 로컬: 보낼 동작 시작 */
 	bool_t m_isNetClipSeen = { false };			/* 원격: 지금 동작의 클립이 위치 패킷으로 한 번이라도 들어왔나 */
 	f32_t m_fNetActionWait = {};				/* 원격: 동작을 건 뒤 클립을 기다린 시간 */
+	bool_t m_isNetHittable = { true };			/* 원격: 맞을 수 있음 (죽음·기상 무적이면 false → 몬스터가 안 노림) */
 	bool_t m_isPreviewRepeat = { true };
 
 	string m_strLastSkillRequest;

@@ -20,7 +20,7 @@ namespace Client
 	using Engine::PACKET_HEADER;
 	using Engine::NET_PACKET;
 
-	constexpr uint16_t PROTOCOL_VERSION = 4;		/* 2: STATE, 3: ACTION, 4: 몬스터 동기화 (STATE에 레벨 체류 시간, MONSTER_STATE, HIT) */
+	constexpr uint16_t PROTOCOL_VERSION = 5;		/* 2: STATE, 3: ACTION, 4: 몬스터 동기화 (STATE에 레벨 체류 시간, MONSTER_STATE, HIT), 5: STATE에 플래그(맞을 수 있음) */
 	constexpr uint16_t DEFAULT_PORT = 7777;
 	constexpr uint32_t MAX_PARTY = 4;			/* 한 서버 최대 인원 (목표는 2명, 여유로 4) */
 	constexpr uint32_t JOB_NAME_LEN = 16;
@@ -102,6 +102,7 @@ namespace Client
 		uint32_t		iTimeMs = 0;		/* 보낸 쪽 시계(ms). 받는 쪽이 스냅숏 사이 간격을 정확히 알기 위해 (받은 시각은 프레임 단위로 뭉쳐서 부정확) */
 		uint8_t			iLevel = 0;			/* 어느 레벨에 있나 (LEVEL 값). 다른 레벨이면 안 그린다 */
 		int8_t			iDir = 1;			/* 1 오른쪽, -1 왼쪽 */
+		uint8_t			iFlags = 0;			/* STATE_FLAG_* */
 		float			fX = 0.f, fY = 0.f, fZ = 0.f;	/* x 좌우, y 깊이, z 높이 */
 		float			fClipTime = 0.f;	/* 클립 시작부터 흐른 시간 → 받는 쪽이 같은 프레임으로 맞춤 */
 		uint32_t		iLevelTimeMs = 0;	/* 이 레벨에 들어온 지 지난 시간(ms) → 가장 오래 있던 사람이 몬스터 방장 */
@@ -164,7 +165,8 @@ namespace Client
 
 	constexpr uint8_t HIT_FLAG_PROJECTILE = 0x01;
 
-	constexpr uint8_t ACTION_FLAG_CANCEL = 0x01;	/* 하던 동작을 끊고 시작 (받는 쪽도 캔슬 잔상을 그림) */
+	constexpr uint8_t ACTION_FLAG_CANCEL = 0x01;
+	constexpr uint8_t STATE_FLAG_HITTABLE = 0x01;	/* 맞을 수 있음. 죽었거나 기상 무적이면 꺼짐 → 방장의 몬스터가 노리지 않는다 */	/* 하던 동작을 끊고 시작 (받는 쪽도 캔슬 잔상을 그림) */
 
 	/* 머리(크기·종류)를 채운 빈 패킷을 만든다. 예: auto Pkt = Make_Packet<PKT_C_HELLO>(PACKET_TYPE::C_HELLO); */
 	template<typename T>
@@ -192,7 +194,7 @@ namespace Client
 
 	static_assert(sizeof(PACKET_HEADER) == 4, "packet header must be 4 bytes");
 	static_assert(sizeof(RELAY_HEADER) == 6, "relay header must be 6 bytes");
-	static_assert(sizeof(PKT_STATE) == 56, "state packet size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(PKT_STATE) == 57, "state packet size changed: check PROTOCOL_VERSION");
 	static_assert(sizeof(PKT_ACTION) == 36, "action packet size changed: check PROTOCOL_VERSION");
 	static_assert(sizeof(NET_MONSTER) == 64, "monster entry size changed: check PROTOCOL_VERSION");
 	static_assert(sizeof(PKT_MONSTER_STATE) == 12, "monster state header size changed: check PROTOCOL_VERSION");

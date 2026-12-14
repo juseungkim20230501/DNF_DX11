@@ -332,7 +332,7 @@ void CLevel_Field::Sync_RemotePlayers()
 		const uint16_t iID = static_cast<uint16_t>(pPlayer->Get_PlayerID());
 		CNetSync::REMOTE_POSE Pose;
 		if (Net.Sample_Pose(iID, Pose))
-			pPlayer->Apply_NetPose(Pose.vPos, Pose.fDir, Pose.strClip, Pose.fClipTime);
+			pPlayer->Apply_NetPose(Pose.vPos, Pose.fDir, Pose.strClip, Pose.fClipTime, Pose.isHittable);
 
 		Actions.clear();
 		Net.Pop_DueActions(iID, iMyLevel, Actions);
@@ -493,7 +493,7 @@ void CLevel_Field::Send_LocalState()
 
 	const shared_ptr<CAnimator> pAnimator = pPlayer->Get_Animator();
 	CNetSync::Get().Send_LocalState(static_cast<uint8_t>(m_eLevel), pPlayer->Get_Position(), pPlayer->Get_Dir(),
-		pAnimator->Get_ClipName(), pAnimator->Get_ClipTime());
+		pAnimator->Get_ClipName(), pAnimator->Get_ClipTime(), pPlayer->Is_Hittable());
 }
 
 shared_ptr<CPlayer> CLevel_Field::Get_SelectedPlayer() const

@@ -313,11 +313,12 @@ void CPlayer::Reset_Motion()
 	Set_Position(vPosition);
 }
 
-void CPlayer::Apply_NetPose(const float3_t& vPos, f32_t fDir, const string& strClip, f32_t fClipTime)
+void CPlayer::Apply_NetPose(const float3_t& vPos, f32_t fDir, const string& strClip, f32_t fClipTime, bool_t isHittable)
 {
 	if (m_isLocal)
 		return;
 
+	m_isNetHittable = isHittable;
 	Set_Position(vPos);
 	m_fDir = fDir;
 

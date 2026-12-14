@@ -35,6 +35,7 @@ public:
 		string		strClip;
 		f32_t		fClipTime = 0.f;
 		f32_t		fLevelTime = 0.f;	/* 보낸 순간 그 사람이 이 레벨에 있던 시간(초) → 몬스터 방장 정하기 */
+		bool_t		isHittable = true;
 	} SNAPSHOT;
 
 	/* 받은 몬스터 상태 하나 (방장이 보낸 그 레벨 몬스터 전부) */
@@ -102,6 +103,7 @@ public:
 		f32_t		fDir = 1.f;
 		string		strClip;
 		f32_t		fClipTime = 0.f;
+		bool_t		isHittable = true;
 	} REMOTE_POSE;
 
 	static constexpr f64_t SEND_INTERVAL = 0.05;		/* 초당 20번 */
@@ -134,7 +136,7 @@ public:
 	const MEMBER* Find_Member(uint16_t iID) const;
 
 	/* 레벨이 매 프레임 부른다. 접속 중이면 SEND_INTERVAL마다 STATE를 보낸다 */
-	void Send_LocalState(uint8_t iLevel, const float3_t& vPos, f32_t fDir, const string& strClip, f32_t fClipTime);
+	void Send_LocalState(uint8_t iLevel, const float3_t& vPos, f32_t fDir, const string& strClip, f32_t fClipTime, bool_t isHittable);
 
 	/* 그 사람의 INTERP_DELAY 전 위치 (두 스냅숏 사이 보간). 받은 게 없으면 false */
 	bool_t Sample_Pose(uint16_t iID, REMOTE_POSE& Out) const;
@@ -192,6 +194,8 @@ private:
 	f64_t				m_fLastSendTime = -1.0;
 	uint32_t			m_iNumSent = 0;
 	f64_t				m_fLevelEnterTime = 0.0;
+	f64_t				m_fLastConnectTime = 0.0;
+	static constexpr f64_t RECONNECT_INTERVAL = 3.0;	/* 서버가 없거나 끊기면 이 간격으로 다시 접속 시도 */
 	f64_t				m_fLastMonsterSendTime = -1.0;
 	vector<NET_HIT>		m_PendingHits;
 	const chrono::steady_clock::time_point m_StartTime = chrono::steady_clock::now();
