@@ -1,0 +1,101 @@
+#pragma once
+
+#include "Prototype_Manager.h"
+
+NS_BEGIN(Engine)
+
+class ENGINE_DLL CGameInstance final
+{
+	DECLARE_SINGLETON(CGameInstance)
+
+public:
+	CGameInstance();
+
+private:
+	~CGameInstance();
+
+public:
+	float2_t Get_ViewportSize() { return m_vViewportDesc; }
+
+	f32_t Random(f32_t fMin = 0.f, f32_t fMax = 1.f)
+	{
+		return fMin + (static_cast<f32_t>(rand()) / RAND_MAX) * (fMax - fMin);
+	}
+
+public:
+	HRESULT Initialize_Engine(const ENGINE_DESC& EngineDesc, ComPtr<ID3D11Device>& pOutDevice, ComPtr<ID3D11DeviceContext>& pOutContext);
+	void Update_Engine(f32_t fTimeDelta);
+	HRESULT Render_Begin(const float4_t* pClearColor);
+	HRESULT Render();
+	HRESULT Render_End();
+	HRESULT Clear_Resources(uint32_t iClearLevelID);
+
+public: /* For.Input_Device */
+	int8_t Get_DIKeyState(uint8_t byKeyID);
+	bool_t Key_Pressing(uint8_t byKeyID);
+	bool_t Key_Down(uint8_t byKeyID);
+	bool_t Key_Up(uint8_t byKeyID);
+	int8_t Get_DIMouseState(DIM eMouse);
+	int32_t Get_DIMouseMove(DIMM eMouseState);
+	bool_t Mouse_Pressing(DIM eMouse);
+	bool_t Mouse_Down(DIM eMouse);
+	bool_t Mouse_Up(DIM eMouse);
+	float2_t Get_MousePos();		/* 창 클라이언트 좌표 (픽셀) */
+	void Get_ClientSize(int32_t& iOutWidth, int32_t& iOutHeight);
+	void Set_InputCapture(bool_t isKeyboardCaptured, bool_t isMouseCaptured);
+	HWND Get_hWnd() const;
+
+public: /* For. Timer_Manager */
+	f32_t Get_TimeDelta(const wstring_t& strTimerTag);
+	HRESULT Add_Timer(const wstring_t& strTimerTag);
+	void Update_TimeDelta(const wstring_t& strTimerTag);
+
+public: /* For. Level_Manager */
+	HRESULT Change_Level(uint32_t iCurrentLevelID, unique_ptr<class CLevel> pNewLevel);
+
+public: /* For. Prototype_Manager */
+	HRESULT Add_Prototype(uint32_t iLevelIndex, const wstring_t& strPrototypeTag, unique_ptr<class CPrototype> pPrototype);
+	shared_ptr<CPrototype> Clone_Prototype(uint32_t iLevelIndex, const wstring_t& strPrototypeTag, void* pArg = nullptr);
+
+public: /* For. Object_Mananger */
+	shared_ptr<CComponent> Get_Component(uint32_t iLevelIndex, const wstring_t& strLayerTag, const wstring_t& strComponentTag, uint32_t iIndex);
+	const list<shared_ptr<class CGameObject>>& Get_GameObjects_in_Layer(uint32_t iLevelIndex, const wstring_t& strLayerTag);
+	HRESULT Add_GameObject_to_Layer(uint32_t iPrototypeLevelIndex, const wstring_t& strPrototypeTag, uint32_t iLayerLevelIndex, const wstring_t& strLayerTag, void* pArg = nullptr, shared_ptr<class CGameObject>* ppOut = nullptr);
+	HRESULT Remove_GameObject_from_Layer(uint32_t iLayerLevelIndex, const wstring_t& strLayerTag, const shared_ptr<CGameObject>& pGameObject);
+
+public: /* For. Renderer */
+	HRESULT Add_RenderObject(RENDERGROUP eRenderGroupID, shared_ptr<class CGameObject> pRenderObject);
+	void Add_Sprite(const SPRITE_DESC& SpriteDesc);
+	uint32_t Get_NumSprites();
+	uint32_t Get_NumSpriteDrawCalls();
+	HRESULT Set_PixelScreen(uint32_t iWidth, uint32_t iHeight);
+#ifdef _DEBUG
+	HRESULT Add_DebugComponent(shared_ptr<class CComponent> pDebugComponent);
+#endif
+
+public: /* For. PipeLine */
+	void Set_Transform(D3DTS eType, fmatrix_t TransformMatrix);
+	const float4_t* Get_CamPosition();
+	const float4x4_t* Get_Transform(D3DTS eType);
+	const float4x4_t* Get_InverseTransform(D3DTS eType);
+	bool_t World_To_Screen(const float3_t& vWorldPos, float2_t& vOutScreenPos);
+	HRESULT Bind_Transform(shared_ptr<class CShader> pShader, const char_t* pConstantName, D3DTS eType);
+
+private:
+	unique_ptr<class CTimer_Manager> m_pTimer_Manager = { nullptr };
+	unique_ptr<class CGraphic_Device> m_pGraphic_Device = { nullptr };
+	unique_ptr<class CInput_Device> m_pInput_Device = { nullptr };
+	unique_ptr<class CLevel_Manager> m_pLevel_Manager = { nullptr };
+	unique_ptr<class CPrototype_Manager> m_pPrototype_Manager = { nullptr };
+	unique_ptr<class CObject_Manager> m_pObject_Manager = { nullptr };
+	unique_ptr<class CRenderer> m_pRenderer = { nullptr };
+	unique_ptr<class CPipeLine> m_pPipeLine = { nullptr };
+
+private:
+	float2_t m_vViewportDesc = {};
+
+public:
+	void Release_Engine();
+};
+
+NS_END

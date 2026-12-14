@@ -1,0 +1,293 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="00. MainApp">
+      <UniqueIdentifier>{f19217fc-2ef9-4ece-b703-3743c8b69bff}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="01. Levels">
+      <UniqueIdentifier>{47e527c5-c339-4436-bc4a-e1c971056990}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="01. Levels\Field">
+      <UniqueIdentifier>{b5e4ebcc-988c-4645-9f14-3a09084a2db4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="01. Levels\Field\Debug">
+      <UniqueIdentifier>{afedb742-8eb7-481e-ac72-a6d9a4d92b9a}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="01. Levels\Loading">
+      <UniqueIdentifier>{67977fc9-426a-43be-b36c-4b1ee47f295b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="01. Levels\Loading\Loader">
+      <UniqueIdentifier>{fb685320-62fc-493d-85bf-77b95c78db48}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="02. GameObjects">
+      <UniqueIdentifier>{872645cb-ddd7-474e-9031-a3a99df0b919}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="02. GameObjects\Actor">
+      <UniqueIdentifier>{c8eeca97-9b50-4e6b-9270-d1ea487d0bbe}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="02. GameObjects\Actor\HitReaction">
+      <UniqueIdentifier>{bae1ad57-4a07-474d-90aa-664468302bcd}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="02. GameObjects\Effect">
+      <UniqueIdentifier>{48ebde99-4197-447c-898e-72461ffefafa}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="02. GameObjects\Map">
+      <UniqueIdentifier>{a986a066-c73e-4d47-9d36-08e13d04d4b6}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="02. GameObjects\Monster">
+      <UniqueIdentifier>{d1fe8016-f08e-47e0-9f84-9d3270092c74}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="02. GameObjects\Player">
+      <UniqueIdentifier>{7837b311-8dd9-4a6b-8cfe-2785ead8aab3}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="02. GameObjects\Player\Action">
+      <UniqueIdentifier>{053f0ca1-e718-472d-b059-9503bfd0749b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="02. GameObjects\Player\Input">
+      <UniqueIdentifier>{f76466ca-dacb-4b2e-af41-bc8503895cff}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="02. GameObjects\Player\Job">
+      <UniqueIdentifier>{20ce63a9-fb75-4a58-b694-fe4b4a295317}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="02. GameObjects\Player\Job\Asura">
+      <UniqueIdentifier>{4bc4d017-87b2-4a20-9ff4-45a16fe1e11c}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="02. GameObjects\Player\QuickSlot">
+      <UniqueIdentifier>{83f470b3-f2f2-4e41-9c86-8d690b9e8d07}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="02. GameObjects\UI">
+      <UniqueIdentifier>{e3cdca48-1ca5-42f8-8f40-a831eebc63ab}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="96. ThirdPartyLib">
+      <UniqueIdentifier>{881bc09a-1ba0-4ace-a0b4-990735574f65}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="96. ThirdPartyLib\ImGui">
+      <UniqueIdentifier>{27b35c42-52e2-41af-a26e-947f2c5312e9}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="97. ShaderFiles">
+      <UniqueIdentifier>{230a2c00-45eb-4abc-ae3a-7c576267bd33}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="98. Default">
+      <UniqueIdentifier>{91980cbb-c95e-40d6-9cfa-f57a5148f032}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="99. Defines">
+      <UniqueIdentifier>{48f6cbc8-a52b-4c53-89b4-02d5f2a4d848}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\Public\ActionTable.h">
+      <Filter>02. GameObjects\Player\Action</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\EffectPlayer.h">
+      <Filter>02. GameObjects\Effect</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\EffectTable.h">
+      <Filter>02. GameObjects\Effect</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\Actor.h">
+      <Filter>02. GameObjects\Actor</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\HitReaction.h">
+      <Filter>02. GameObjects\Actor\HitReaction</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\BackGround.h">
+      <Filter>02. GameObjects\Map</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\DamageFont.h">
+      <Filter>02. GameObjects\Effect</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\DeathBurst.h">
+      <Filter>02. GameObjects\Effect</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\DungeonSelect.h">
+      <Filter>02. GameObjects\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\Client_Defines.h">
+      <Filter>99. Defines</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\Client_Enum.h">
+      <Filter>99. Defines</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\FieldData.h">
+      <Filter>01. Levels\Field</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\Level_Field.h">
+      <Filter>01. Levels\Field</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\Level_Loading.h">
+      <Filter>01. Levels\Loading</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\Loader.h">
+      <Filter>01. Levels\Loading\Loader</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\MainApp.h">
+      <Filter>00. MainApp</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\Monster.h">
+      <Filter>02. GameObjects\Monster</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\Player.h">
+      <Filter>02. GameObjects\Player</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\Player_Input.h">
+      <Filter>02. GameObjects\Player\Input</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\QuickSlot.h">
+      <Filter>02. GameObjects\Player\QuickSlot</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\Asura.h">
+      <Filter>02. GameObjects\Player\Job\Asura</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ThirdPartyLib\ImGui\imconfig.h">
+      <Filter>96. ThirdPartyLib\ImGui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ThirdPartyLib\ImGui\imgui.h">
+      <Filter>96. ThirdPartyLib\ImGui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ThirdPartyLib\ImGui\imgui_impl_dx11.h">
+      <Filter>96. ThirdPartyLib\ImGui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ThirdPartyLib\ImGui\imgui_impl_win32.h">
+      <Filter>96. ThirdPartyLib\ImGui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ThirdPartyLib\ImGui\imgui_internal.h">
+      <Filter>96. ThirdPartyLib\ImGui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ThirdPartyLib\ImGui\imstb_rectpack.h">
+      <Filter>96. ThirdPartyLib\ImGui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ThirdPartyLib\ImGui\imstb_textedit.h">
+      <Filter>96. ThirdPartyLib\ImGui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ThirdPartyLib\ImGui\imstb_truetype.h">
+      <Filter>96. ThirdPartyLib\ImGui</Filter>
+    </ClInclude>
+    <ClInclude Include="Client.h">
+      <Filter>98. Default</Filter>
+    </ClInclude>
+    <ClInclude Include="framework.h">
+      <Filter>98. Default</Filter>
+    </ClInclude>
+    <ClInclude Include="Resource.h">
+      <Filter>98. Default</Filter>
+    </ClInclude>
+    <ClInclude Include="targetver.h">
+      <Filter>98. Default</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\Private\ActionTable.cpp">
+      <Filter>02. GameObjects\Player\Action</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\EffectPlayer.cpp">
+      <Filter>02. GameObjects\Effect</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\EffectTable.cpp">
+      <Filter>02. GameObjects\Effect</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\Actor.cpp">
+      <Filter>02. GameObjects\Actor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\HitReaction.cpp">
+      <Filter>02. GameObjects\Actor\HitReaction</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\BackGround.cpp">
+      <Filter>02. GameObjects\Map</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\DamageFont.cpp">
+      <Filter>02. GameObjects\Effect</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\DeathBurst.cpp">
+      <Filter>02. GameObjects\Effect</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\DungeonSelect.cpp">
+      <Filter>02. GameObjects\UI</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\FieldData.cpp">
+      <Filter>01. Levels\Field</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\Level_Field.cpp">
+      <Filter>01. Levels\Field</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\Level_Field_Debug.cpp">
+      <Filter>01. Levels\Field\Debug</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\Level_Loading.cpp">
+      <Filter>01. Levels\Loading</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\Loader.cpp">
+      <Filter>01. Levels\Loading\Loader</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\MainApp.cpp">
+      <Filter>00. MainApp</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\Monster.cpp">
+      <Filter>02. GameObjects\Monster</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\Player.cpp">
+      <Filter>02. GameObjects\Player</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\Player_Input.cpp">
+      <Filter>02. GameObjects\Player\Input</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\QuickSlot.cpp">
+      <Filter>02. GameObjects\Player\QuickSlot</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\Asura.cpp">
+      <Filter>02. GameObjects\Player\Job\Asura</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ThirdPartyLib\ImGui\imgui.cpp">
+      <Filter>96. ThirdPartyLib\ImGui</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ThirdPartyLib\ImGui\imgui_demo.cpp">
+      <Filter>96. ThirdPartyLib\ImGui</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ThirdPartyLib\ImGui\imgui_draw.cpp">
+      <Filter>96. ThirdPartyLib\ImGui</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ThirdPartyLib\ImGui\imgui_impl_dx11.cpp">
+      <Filter>96. ThirdPartyLib\ImGui</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ThirdPartyLib\ImGui\imgui_impl_win32.cpp">
+      <Filter>96. ThirdPartyLib\ImGui</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ThirdPartyLib\ImGui\imgui_tables.cpp">
+      <Filter>96. ThirdPartyLib\ImGui</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ThirdPartyLib\ImGui\imgui_widgets.cpp">
+      <Filter>96. ThirdPartyLib\ImGui</Filter>
+    </ClCompile>
+    <ClCompile Include="Client.cpp">
+      <Filter>98. Default</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <FxCompile Include="..\Bin\ShaderFiles\Shader_Sprite.hlsl">
+      <Filter>97. ShaderFiles</Filter>
+    </FxCompile>
+    <FxCompile Include="..\Bin\ShaderFiles\Shader_Upscale.hlsl">
+      <Filter>97. ShaderFiles</Filter>
+    </FxCompile>
+    <FxCompile Include="..\Bin\ShaderFiles\Shader_VtxTex.hlsl">
+      <Filter>97. ShaderFiles</Filter>
+    </FxCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\Bin\ShaderFiles\Engine_Shader_Defines.hlsli">
+      <Filter>97. ShaderFiles</Filter>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="Client.ico">
+      <Filter>98. Default</Filter>
+    </Image>
+    <Image Include="small.ico">
+      <Filter>98. Default</Filter>
+    </Image>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="Client.rc">
+      <Filter>98. Default</Filter>
+    </ResourceCompile>
+  </ItemGroup>
+</Project>
