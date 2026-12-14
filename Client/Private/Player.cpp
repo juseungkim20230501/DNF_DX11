@@ -239,6 +239,10 @@ bool_t CPlayer::Start_Action(const string& strName, bool_t isCancel)
 
 	Set_Action(strName, pDesc);
 	m_eState = STATE::ACTION;
+
+	/* 네트워크로 알릴 동작 (미리보기는 개발 도구라 안 보냄). isCancel은 받는 쪽 잔상용 */
+	if (m_isLocal && !m_isPreview)
+		m_StartedActions.push_back({ strName, isCancel && m_pAction != nullptr });
 	m_isDashing = false;
 	m_fChargeTime = 0.f;
 	if (pDesc->strChargeRelease.empty())
@@ -320,6 +324,50 @@ void CPlayer::Apply_NetPose(const float3_t& vPos, f32_t fDir, const string& strC
 	/* 같은 클립이면 Play는 아무것도 안 하고, 다른 클립이면 처음부터 → 바로 Seek으로 받은 시간에 맞춘다 */
 	m_pAnimatorCom->Play(strClip);
 	m_pAnimatorCom->Seek(fClipTime);
+}
+
+void CPlayer::Apply_NetAction(const string& strAction, bool_t isCancel)
+{
+	if (m_isLocal)
+		return;
+
+	const ACTION_DESC* pDesc = m_ActionTable.Find(strAction);
+	if (!pDesc)
+		return;		/* 데이터가 다른 버전이면 모르는 동작이 올 수 있다 → 무시 (위치·애니메이션은 STATE로 계속 보임) */
+
+	/* 끊긴 자세 잔상: 아직 이전 클립이 보이는 순간이라 끊긴 자세가 그대로 남는다 */
+	if (isCancel && m_pAction)
+		Start_CancelGhost();
+
+	Set_Action(strAction, pDesc);		/* 이펙트 생성 기록·버프가 여기서 처리된다 */
+	m_isNetClipSeen = false;
+	m_fNetActionWait = 0.f;
+}
+
+void CPlayer::Update_Remote(f32_t fTimeDelta)
+{
+	if (m_isLocal)
+		return;
+
+	m_Effects.Update(fTimeDelta);
+
+	if (!m_pAction)
+		return;
+
+	/* 동작 이펙트는 "지금 클립이 그 동작의 클립일 때"만 클립 시간으로 생성한다.
+	   ACTION은 동작 시작 순간, STATE는 0.05초마다라서 동작을 건 직후 잠깐은 아직 이전 클립이 보일 수 있다.
+	   그때 이전 클립의 시간으로 비교하면 이펙트가 한꺼번에 미리 나와 버린다 */
+	if (m_pAnimatorCom->Get_ClipName() == m_pAction->strClip)
+	{
+		m_isNetClipSeen = true;
+		Spawn_ActionEffects();
+		return;
+	}
+
+	/* 클립이 바뀌었다 = 상대 쪽에서 동작이 끝났다 (idle·피격 등). 아직 새 클립을 기다리는 중이면 최대 0.5초만 기다림 */
+	m_fNetActionWait += fTimeDelta;
+	if (m_isNetClipSeen || m_fNetActionWait > 0.5f)
+		Clear_Action();
 }
 
 PLAYER_INPUT CPlayer::Gather_Input() const

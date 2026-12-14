@@ -20,7 +20,7 @@ namespace Client
 	using Engine::PACKET_HEADER;
 	using Engine::NET_PACKET;
 
-	constexpr uint16_t PROTOCOL_VERSION = 2;		/* 2: STATE 추가 */
+	constexpr uint16_t PROTOCOL_VERSION = 3;		/* 2: STATE 추가, 3: ACTION 추가 */
 	constexpr uint16_t DEFAULT_PORT = 7777;
 	constexpr uint32_t MAX_PARTY = 4;			/* 한 서버 최대 인원 (목표는 2명, 여유로 4) */
 	constexpr uint32_t JOB_NAME_LEN = 16;
@@ -39,6 +39,7 @@ namespace Client
 		   모양 규칙: 머리 바로 뒤에 uint16 보낸 사람 ID(RELAY_HEADER). 클라는 0으로 보내고 서버가 진짜 ID로 덮어쓴다
 		   → 다른 사람인 척 보낼 수 없다 */
 		STATE = 100,		/* 내 위치·방향·애니메이션 (초당 20번) */
+		ACTION,				/* 동작 시작 (평타·스킬·백스텝 등, 시작하는 순간 한 번) */
 		END
 	};
 
@@ -103,7 +104,21 @@ namespace Client
 		float			fClipTime = 0.f;	/* 클립 시작부터 흐른 시간 → 받는 쪽이 같은 프레임으로 맞춤 */
 		char			szClip[CLIP_NAME_LEN] = {};
 	} PKT_STATE;
+
+	/* 동작 시작 이벤트 (36바이트, 동작을 시작할 때만)
+	   받는 쪽은 위치와 같은 0.1초 지연 시점에 원격 캐릭터에 그 동작을 건다
+	   → 동작 데이터의 이펙트·투사체·버프·슈퍼아머 외곽선이 그대로 나온다 (판정·데미지는 안 함) */
+	typedef struct tagPktAction
+	{
+		RELAY_HEADER	Relay;
+		uint32_t		iTimeMs = 0;		/* 보낸 쪽 시계(ms). STATE와 같은 시계 */
+		uint8_t			iLevel = 0;
+		uint8_t			iFlags = 0;			/* ACTION_FLAG_* */
+		char			szAction[CLIP_NAME_LEN] = {};	/* 동작 이름 (actions.json 키) */
+	} PKT_ACTION;
 #pragma pack(pop)
+
+	constexpr uint8_t ACTION_FLAG_CANCEL = 0x01;	/* 하던 동작을 끊고 시작 (받는 쪽도 캔슬 잔상을 그림) */
 
 	/* 머리(크기·종류)를 채운 빈 패킷을 만든다. 예: auto Pkt = Make_Packet<PKT_C_HELLO>(PACKET_TYPE::C_HELLO); */
 	template<typename T>
@@ -132,4 +147,5 @@ namespace Client
 	static_assert(sizeof(PACKET_HEADER) == 4, "packet header must be 4 bytes");
 	static_assert(sizeof(RELAY_HEADER) == 6, "relay header must be 6 bytes");
 	static_assert(sizeof(PKT_STATE) == 52, "state packet size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(PKT_ACTION) == 36, "action packet size changed: check PROTOCOL_VERSION");
 }

@@ -59,6 +59,19 @@ public:
 	/* 원격 플레이어 전용: 네트워크로 받은(보간한) 위치·방향·애니메이션을 그대로 적용한다.
 	   원격은 입력·물리·상태 기계를 돌리지 않는 "꼭두각시" → 상대 화면과 같은 모습을 보여 주기만 한다 */
 	void Apply_NetPose(const float3_t& vPos, f32_t fDir, const string& strClip, f32_t fClipTime);
+
+	/* 원격 플레이어 전용: 받은 동작 시작을 건다 (이펙트·투사체·버프·슈퍼아머가 동작 데이터대로 나옴, 판정 결과는 버림) */
+	void Apply_NetAction(const string& strAction, bool_t isCancel);
+	/* 원격 플레이어 전용: 레벨이 포즈·동작을 넣은 뒤 부른다. 이펙트 진행 + 동작의 이펙트 생성 + 동작 끝 판단 */
+	void Update_Remote(f32_t fTimeDelta);
+
+	/* 로컬 플레이어가 이번 프레임에 시작한 동작들 (레벨이 꺼내서 네트워크로 보낸다) */
+	typedef struct tagStartedAction
+	{
+		string	strName;
+		bool_t	isCancel = false;
+	} STARTED_ACTION;
+	void Pop_StartedActions(vector<STARTED_ACTION>& Out) { Out.insert(Out.end(), m_StartedActions.begin(), m_StartedActions.end()); m_StartedActions.clear(); }
 	STATE Get_State() const { return m_eState; }
 
 	/* 마을에서는 끄고 던전에서는 켠다 (방 데이터가 정한다) */
@@ -142,6 +155,11 @@ protected:
 	f32_t m_fChargeTime = {};
 
 	bool_t m_isPreview = { false };
+
+	/* 네트워크 */
+	vector<STARTED_ACTION> m_StartedActions;	/* 로컬: 보낼 동작 시작 */
+	bool_t m_isNetClipSeen = { false };			/* 원격: 지금 동작의 클립이 위치 패킷으로 한 번이라도 들어왔나 */
+	f32_t m_fNetActionWait = {};				/* 원격: 동작을 건 뒤 클립을 기다린 시간 */
 	bool_t m_isPreviewRepeat = { true };
 
 	string m_strLastSkillRequest;

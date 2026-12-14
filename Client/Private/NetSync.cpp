@@ -147,6 +147,11 @@ void CNetSync::Handle_Packet(const NET_PACKET& Packet)
 			On_State(*pState);
 		break;
 
+	case PACKET_TYPE::ACTION:
+		if (const PKT_ACTION* pAction = Packet.As<PKT_ACTION>())
+			On_Action(*pAction);
+		break;
+
 	default:
 		break;		/* 모르는 종류(새 버전 패킷 등)는 버린다 */
 	}
@@ -177,7 +182,10 @@ void CNetSync::On_State(const PKT_STATE& State)
 
 	/* 레벨이 바뀌면 이전 레벨 스냅숏과 보간하지 않도록 비운다 (다른 맵 좌표끼리 섞이면 미끄러져 보임) */
 	if (pMember->iLevel != State.iLevel)
+	{
 		pMember->Snapshots.clear();
+		pMember->Actions.clear();
+	}
 	pMember->iLevel = State.iLevel;
 
 	/* TCP라 순서는 지켜진다. 그래도 시각이 거꾸로면(상대가 재시작 등) 버린다 */
@@ -189,6 +197,55 @@ void CNetSync::On_State(const PKT_STATE& State)
 
 	while (pMember->Snapshots.size() > 2 && pMember->Snapshots.front().fTime < pMember->Snapshots.back().fTime - SNAPSHOT_KEEP)
 		pMember->Snapshots.pop_front();
+}
+
+void CNetSync::On_Action(const PKT_ACTION& Action)
+{
+	MEMBER* pMember = Find_Member(Action.Relay.iSenderID);
+	if (!pMember)
+		return;
+
+	ACTION_EVENT Event;
+	Event.fTime = Action.iTimeMs / 1000.0;
+	Event.iLevel = Action.iLevel;
+	Event.strAction = Read_Name(Action.szAction, sizeof(Action.szAction));
+	Event.isCancel = (Action.iFlags & ACTION_FLAG_CANCEL) != 0;
+	pMember->Actions.push_back(std::move(Event));
+
+	/* 캐릭터가 없어서(다른 레벨 등) 아무도 안 꺼내 가면 쌓이기만 하므로 개수를 제한 */
+	while (pMember->Actions.size() > 32)
+		pMember->Actions.pop_front();
+}
+
+void CNetSync::Send_Action(uint8_t iLevel, const string& strAction, bool_t isCancel)
+{
+	if (!Is_Online() || m_Members.empty())
+		return;
+
+	auto Action = Make_Packet<PKT_ACTION>(PACKET_TYPE::ACTION);
+	Action.iTimeMs = static_cast<uint32_t>(Now() * 1000.0);
+	Action.iLevel = iLevel;
+	Action.iFlags = isCancel ? ACTION_FLAG_CANCEL : 0;
+	Copy_Name(Action.szAction, sizeof(Action.szAction), strAction.c_str());
+
+	if (CGameInstance::Get().Net_Send(&Action, sizeof(Action)))
+		++m_iNumSent;
+}
+
+void CNetSync::Pop_DueActions(uint16_t iID, uint8_t iLevel, vector<ACTION_EVENT>& Out)
+{
+	MEMBER* pMember = Find_Member(iID);
+	if (!pMember || !pMember->hasClockOffset)
+		return;		/* 시계 차를 아직 모름 (STATE를 하나도 못 받음) → 받을 때까지 보관 */
+
+	/* 위치와 같은 시점(0.1초 전)에 꺼낸다 → 몸 애니메이션과 이펙트가 같은 순간에 시작 */
+	const f64_t fRenderTime = Get_RenderTime(*pMember);
+	while (!pMember->Actions.empty() && pMember->Actions.front().fTime <= fRenderTime)
+	{
+		if (pMember->Actions.front().iLevel == iLevel)
+			Out.push_back(std::move(pMember->Actions.front()));
+		pMember->Actions.pop_front();
+	}
 }
 
 void CNetSync::Send_LocalState(uint8_t iLevel, const float3_t& vPos, f32_t fDir, const string& strClip, f32_t fClipTime)
@@ -230,7 +287,7 @@ bool_t CNetSync::Sample_Pose(uint16_t iID, REMOTE_POSE& Out) const
 	const deque<SNAPSHOT>& Snaps = pMember->Snapshots;
 
 	/* 그릴 시각을 상대 시계로: 지금 - 시계 차 - 지연 */
-	const f64_t fRenderTime = Now() - pMember->fClockOffset - INTERP_DELAY;
+	const f64_t fRenderTime = Get_RenderTime(*pMember);
 
 	/* fRenderTime을 사이에 둔 두 스냅숏 [i, i+1] 찾기 */
 	size_t i = 0;

@@ -36,12 +36,22 @@ public:
 		f32_t		fClipTime = 0.f;
 	} SNAPSHOT;
 
+	/* 받은 동작 시작 하나 */
+	typedef struct tagActionEvent
+	{
+		f64_t		fTime = 0.0;		/* 보낸 쪽 시계(초) */
+		uint8_t		iLevel = 0;
+		string		strAction;
+		bool_t		isCancel = false;
+	} ACTION_EVENT;
+
 	typedef struct tagMember
 	{
 		uint16_t		iID = 0;
 		string			strJob;
 		uint8_t			iLevel = 0xFF;			/* 마지막으로 받은 STATE의 레벨 (아직 없으면 0xFF) */
 		deque<SNAPSHOT>	Snapshots;				/* 시각 순서. 최근 약 1초만 남긴다 */
+		deque<ACTION_EVENT> Actions;			/* 받았지만 아직 그릴 시각이 안 된 동작 시작 */
 		f64_t			fClockOffset = 0.0;		/* 내 시계 - 상대 시계 (+ 전달 지연). 받은 것 중 가장 작은 값 */
 		bool_t			hasClockOffset = false;
 		uint32_t		iNumStates = 0;			/* 받은 STATE 수 (표시용) */
@@ -86,6 +96,12 @@ public:
 	/* 그 사람의 INTERP_DELAY 전 위치 (두 스냅숏 사이 보간). 받은 게 없으면 false */
 	bool_t Sample_Pose(uint16_t iID, REMOTE_POSE& Out) const;
 
+	/* 동작을 시작한 순간 바로 보낸다 (전송 간격 제한 없음) */
+	void Send_Action(uint8_t iLevel, const string& strAction, bool_t isCancel);
+
+	/* 그 사람의 동작 시작 중 그릴 시각(지금 - INTERP_DELAY)이 된 것을 꺼낸다. 다른 레벨 것은 버림 */
+	void Pop_DueActions(uint16_t iID, uint8_t iLevel, vector<ACTION_EVENT>& Out);
+
 #ifdef USE_IMGUI
 	void Render_ImGui();
 #endif
@@ -94,6 +110,8 @@ private:
 	void On_StateChanged(CNetClient::STATE eState);
 	void Handle_Packet(const NET_PACKET& Packet);
 	void On_State(const PKT_STATE& State);
+	void On_Action(const PKT_ACTION& Action);
+	f64_t Get_RenderTime(const MEMBER& Member) const { return Now() - Member.fClockOffset - INTERP_DELAY; }
 	MEMBER* Find_Member(uint16_t iID);
 	f64_t Now() const;		/* 이 프로그램 시작부터 흐른 초 (steady_clock: 시스템 시간을 바꿔도 거꾸로 가지 않음) */
 	void Reset_Party();

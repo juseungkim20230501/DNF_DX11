@@ -117,7 +117,8 @@ HRESULT CLevel_Field::Render()
 		if (pPlayer->Is_Local())
 			continue;
 		const float3_t vPos = pPlayer->Get_Position();
-		strTitle += " | #" + to_string(pPlayer->Get_PlayerID()) + " (" + to_string(static_cast<int32_t>(vPos.x)) + ", " + to_string(static_cast<int32_t>(vPos.y)) + ") " + pPlayer->Get_Animator()->Get_ClipName();
+		strTitle += " | #" + to_string(pPlayer->Get_PlayerID()) + " (" + to_string(static_cast<int32_t>(vPos.x)) + ", " + to_string(static_cast<int32_t>(vPos.y)) + ") " + pPlayer->Get_Animator()->Get_ClipName()
+			+ " [" + pPlayer->Get_ActionName() + "] fx" + to_string(pPlayer->Get_NumEffects()) + " buff" + to_string(pPlayer->Get_Buffs().size());
 	}
 	SetWindowTextA(g_hWnd, strTitle.c_str());
 #endif
@@ -258,7 +259,7 @@ shared_ptr<CPlayer> CLevel_Field::Add_Player(bool_t isLocal, uint32_t iPlayerID,
 
 void CLevel_Field::Sync_RemotePlayers()
 {
-	const CNetSync& Net = CNetSync::Get();
+	CNetSync& Net = CNetSync::Get();
 	const uint8_t iMyLevel = static_cast<uint8_t>(m_eLevel);
 
 	/* 1) 나갔거나 다른 레벨로 간 사람의 캐릭터를 지운다 (Set_Dead → 레이어가 다음 Update 뒤에 뺀다) */
@@ -268,7 +269,7 @@ void CLevel_Field::Sync_RemotePlayers()
 		if (pPlayer->Is_Local())
 			continue;
 
-		const CNetSync::MEMBER* pMember = Net.Find_Member(static_cast<uint16_t>(pPlayer->Get_PlayerID()));
+		const CNetSync::MEMBER* pMember = as_const(Net).Find_Member(static_cast<uint16_t>(pPlayer->Get_PlayerID()));
 		if (Net.Is_Online() && pMember && pMember->iLevel == iMyLevel)
 			continue;
 
@@ -296,15 +297,24 @@ void CLevel_Field::Sync_RemotePlayers()
 		}
 	}
 
-	/* 3) 원격 캐릭터에 보간한 위치·애니메이션 적용 */
+	/* 3) 원격 캐릭터에 보간한 위치·애니메이션 적용, 그릴 시각이 된 동작 시작 적용, 이펙트 진행 */
+	vector<CNetSync::ACTION_EVENT> Actions;
 	for (auto& pPlayer : m_Players)
 	{
 		if (pPlayer->Is_Local())
 			continue;
 
+		const uint16_t iID = static_cast<uint16_t>(pPlayer->Get_PlayerID());
 		CNetSync::REMOTE_POSE Pose;
-		if (Net.Sample_Pose(static_cast<uint16_t>(pPlayer->Get_PlayerID()), Pose))
+		if (Net.Sample_Pose(iID, Pose))
 			pPlayer->Apply_NetPose(Pose.vPos, Pose.fDir, Pose.strClip, Pose.fClipTime);
+
+		Actions.clear();
+		Net.Pop_DueActions(iID, iMyLevel, Actions);
+		for (auto& Action : Actions)
+			pPlayer->Apply_NetAction(Action.strAction, Action.isCancel);
+
+		pPlayer->Update_Remote(m_fTimeDelta);
 	}
 
 	/* 목록이 바뀌었을 수 있으니 로컬·선택 번호를 다시 맞춘다 */
@@ -321,6 +331,13 @@ void CLevel_Field::Send_LocalState()
 		return;
 
 	const shared_ptr<CPlayer>& pPlayer = m_Players[m_iLocalPlayer];
+
+	/* 이번 프레임에 시작한 동작: 바로 보낸다 (STATE보다 먼저 → 받는 쪽에서 같은 시각이면 동작이 먼저 걸림) */
+	vector<CPlayer::STARTED_ACTION> Started;
+	pPlayer->Pop_StartedActions(Started);
+	for (auto& Action : Started)
+		CNetSync::Get().Send_Action(static_cast<uint8_t>(m_eLevel), Action.strName, Action.isCancel);
+
 	const shared_ptr<CAnimator> pAnimator = pPlayer->Get_Animator();
 	CNetSync::Get().Send_LocalState(static_cast<uint8_t>(m_eLevel), pPlayer->Get_Position(), pPlayer->Get_Dir(),
 		pAnimator->Get_ClipName(), pAnimator->Get_ClipTime());
@@ -385,6 +402,13 @@ void CLevel_Field::Check_Hits(f32_t fTimeDelta)
 	}
 	for (auto& pMonster : m_Monsters)
 		pMonster->Check_Hits(LocalPlayers, Events);
+
+	/* 원격 플레이어의 공격도 판정은 돌리되 결과는 버린다 (데미지는 그 플레이어의 클라가 적용).
+	   돌리는 이유 = 투사체 모양: 귀문반 구체가 몬스터에 닿으면 느려지고, 수명이 끝나면 폭발 투사체가 이어 나오는 처리가 판정 안에 있다 */
+	vector<CActor::HIT_EVENT> RemoteEvents;
+	for (auto& pPlayer : m_Players)
+		if (!pPlayer->Is_Local())
+			pPlayer->Check_Hits(m_Monsters, RemoteEvents);
 
 	for (auto& Event : Events)
 	{
