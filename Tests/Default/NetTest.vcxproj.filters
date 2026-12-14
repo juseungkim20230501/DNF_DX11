@@ -1,0 +1,22 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="00. Tests">
+      <UniqueIdentifier>{387248dd-e7dd-4db6-8deb-88541ab3097e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="01. Server (shared source)">
+      <UniqueIdentifier>{451ea79a-382c-4712-9fea-3beaec12d437}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\Private\NetTest.cpp">
+      <Filter>00. Tests</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Server\Private\Server.cpp">
+      <Filter>01. Server (shared source)</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Server\Private\Session.cpp">
+      <Filter>01. Server (shared source)</Filter>
+    </ClCompile>
+  </ItemGroup>
+</Project>

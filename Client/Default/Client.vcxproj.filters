@@ -4,6 +4,12 @@
     <Filter Include="00. MainApp">
       <UniqueIdentifier>{f19217fc-2ef9-4ece-b703-3743c8b69bff}</UniqueIdentifier>
     </Filter>
+    <Filter Include="00. MainApp\Network">
+      <UniqueIdentifier>{ffacd9c7-7541-4d57-8c59-002ead401110}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="00. MainApp\Network\Packet">
+      <UniqueIdentifier>{f446fe5c-6ce0-4285-98e9-686b51f323f0}</UniqueIdentifier>
+    </Filter>
     <Filter Include="01. Levels">
       <UniqueIdentifier>{47e527c5-c339-4436-bc4a-e1c971056990}</UniqueIdentifier>
     </Filter>
@@ -123,6 +129,12 @@
     <ClInclude Include="..\Public\MainApp.h">
       <Filter>00. MainApp</Filter>
     </ClInclude>
+    <ClInclude Include="..\Public\NetSync.h">
+      <Filter>00. MainApp\Network</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\Packet.h">
+      <Filter>00. MainApp\Network\Packet</Filter>
+    </ClInclude>
     <ClInclude Include="..\Public\Monster.h">
       <Filter>02. GameObjects\Monster</Filter>
     </ClInclude>
@@ -220,6 +232,9 @@
     </ClCompile>
     <ClCompile Include="..\Private\MainApp.cpp">
       <Filter>00. MainApp</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\NetSync.cpp">
+      <Filter>00. MainApp\Network</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\Monster.cpp">
       <Filter>02. GameObjects\Monster</Filter>

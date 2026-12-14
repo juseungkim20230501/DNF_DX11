@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Prototype_Manager.h"
+#include "NetClient.h"
 
 NS_BEGIN(Engine)
 
@@ -73,6 +74,13 @@ public: /* For. Renderer */
 	HRESULT Add_DebugComponent(shared_ptr<class CComponent> pDebugComponent);
 #endif
 
+public: /* For. Network (메인 스레드 전용. 수신은 CNetClient 내부 스레드가 하고 여기서는 큐에서 꺼내기만 함) */
+	HRESULT Net_Connect(const string& strIP, uint16_t iPort);
+	void Net_Disconnect();
+	bool_t Net_Send(const void* pPacket, uint32_t iSize);
+	void Net_PopPackets(vector<NET_PACKET>& Out);
+	CNetClient::STATE Get_NetState() const;
+
 public: /* For. PipeLine */
 	void Set_Transform(D3DTS eType, fmatrix_t TransformMatrix);
 	const float4_t* Get_CamPosition();
@@ -90,6 +98,7 @@ private:
 	unique_ptr<class CObject_Manager> m_pObject_Manager = { nullptr };
 	unique_ptr<class CRenderer> m_pRenderer = { nullptr };
 	unique_ptr<class CPipeLine> m_pPipeLine = { nullptr };
+	unique_ptr<class CNetClient> m_pNetClient = { nullptr };
 
 private:
 	float2_t m_vViewportDesc = {};

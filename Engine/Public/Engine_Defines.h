@@ -32,6 +32,12 @@ using namespace DirectX;
 #include <ctime>
 #include <memory>
 #include <fstream>
+#include <deque>
+#include <thread>
+#include <mutex>
+#include <condition_variable>
+#include <chrono>
+#include <atomic>
 using namespace std;
 
 #include <wrl/client.h>

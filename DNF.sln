@@ -10,6 +10,13 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Client", "Client\Default\Cl
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Engine", "Engine\Default\Engine.vcxproj", "{3DFD36FB-AF18-49CE-BDAD-A0EDB2FAFA87}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Server", "Server\Default\Server.vcxproj", "{0978086A-A0B5-4853-99FB-3A74FC197992}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "NetTest", "Tests\Default\NetTest.vcxproj", "{C90D43D0-7CF4-41D4-BE80-7306DE3BD39C}"
+	ProjectSection(ProjectDependencies) = postProject
+		{3DFD36FB-AF18-49CE-BDAD-A0EDB2FAFA87} = {3DFD36FB-AF18-49CE-BDAD-A0EDB2FAFA87}
+	EndProjectSection
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -24,6 +31,14 @@ Global
 		{3DFD36FB-AF18-49CE-BDAD-A0EDB2FAFA87}.Debug|x64.Build.0 = Debug|x64
 		{3DFD36FB-AF18-49CE-BDAD-A0EDB2FAFA87}.Release|x64.ActiveCfg = Release|x64
 		{3DFD36FB-AF18-49CE-BDAD-A0EDB2FAFA87}.Release|x64.Build.0 = Release|x64
+		{0978086A-A0B5-4853-99FB-3A74FC197992}.Debug|x64.ActiveCfg = Debug|x64
+		{0978086A-A0B5-4853-99FB-3A74FC197992}.Debug|x64.Build.0 = Debug|x64
+		{0978086A-A0B5-4853-99FB-3A74FC197992}.Release|x64.ActiveCfg = Release|x64
+		{0978086A-A0B5-4853-99FB-3A74FC197992}.Release|x64.Build.0 = Release|x64
+		{C90D43D0-7CF4-41D4-BE80-7306DE3BD39C}.Debug|x64.ActiveCfg = Debug|x64
+		{C90D43D0-7CF4-41D4-BE80-7306DE3BD39C}.Debug|x64.Build.0 = Debug|x64
+		{C90D43D0-7CF4-41D4-BE80-7306DE3BD39C}.Release|x64.ActiveCfg = Release|x64
+		{C90D43D0-7CF4-41D4-BE80-7306DE3BD39C}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

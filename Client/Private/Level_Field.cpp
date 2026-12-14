@@ -8,6 +8,7 @@
 #include "BackGround.h"
 #include "Level_Loading.h"
 #include "DungeonSelect.h"
+#include "NetSync.h"
 
 #include <sstream>
 
@@ -111,6 +112,8 @@ HRESULT CLevel_Field::Render()
 		strTitle += " (" + to_string(static_cast<int32_t>(vPos.x)) + ", " + to_string(static_cast<int32_t>(vPos.y)) + ")";
 		strTitle += " cam " + to_string(static_cast<int32_t>(m_Camera.Get_SnappedPos().x));
 	}
+	if (CNetSync::Get().Is_Online())
+		strTitle += " net #" + to_string(CNetSync::Get().Get_MyID()) + " +" + to_string(CNetSync::Get().Get_Members().size());
 	SetWindowTextA(g_hWnd, strTitle.c_str());
 #endif
 

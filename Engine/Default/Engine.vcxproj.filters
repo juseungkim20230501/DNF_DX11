@@ -22,6 +22,12 @@
     <Filter Include="01. System\01. Device\Input">
       <UniqueIdentifier>{d701fd51-6371-4421-b9f6-b2373b8fd2d7}</UniqueIdentifier>
     </Filter>
+    <Filter Include="01. System\02. Network">
+      <UniqueIdentifier>{5bd70d11-0663-460b-98c7-76ad116522c0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="01. System\02. Network\Common">
+      <UniqueIdentifier>{5f241e70-3a0d-4b52-bb0a-9f40fc1f9d08}</UniqueIdentifier>
+    </Filter>
     <Filter Include="02. Utility">
       <UniqueIdentifier>{c4d965fc-ecba-42a9-ae95-aac7fef1933b}</UniqueIdentifier>
     </Filter>
@@ -144,6 +150,18 @@
     <ClInclude Include="..\Public\Layer.h">
       <Filter>02. Utility\02. GameObject\Manager\Layer</Filter>
     </ClInclude>
+    <ClInclude Include="..\Public\MessageQueue.h">
+      <Filter>01. System\02. Network\Common</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\NetClient.h">
+      <Filter>01. System\02. Network</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\PacketAssembler.h">
+      <Filter>01. System\02. Network\Common</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\SocketUtil.h">
+      <Filter>01. System\02. Network</Filter>
+    </ClInclude>
     <ClInclude Include="..\Public\Level.h">
       <Filter>02. Utility\00. Level</Filter>
     </ClInclude>
@@ -223,6 +241,9 @@
     </ClCompile>
     <ClCompile Include="..\Private\Level_Manager.cpp">
       <Filter>02. Utility\00. Level\Manager</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\NetClient.cpp">
+      <Filter>01. System\02. Network</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\Object_Manager.cpp">
       <Filter>02. Utility\02. GameObject\Manager</Filter>

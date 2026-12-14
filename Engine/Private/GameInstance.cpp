@@ -53,6 +53,11 @@ HRESULT CGameInstance::Initialize_Engine(const ENGINE_DESC& EngineDesc, ComPtr<I
 	if (!m_pPipeLine)
 		return E_FAIL;
 
+	/* 만들기만 하고 접속은 Client가 Net_Connect로 (서버가 없어도 게임은 오프라인으로 돈다) */
+	m_pNetClient = CNetClient::Create();
+	if (!m_pNetClient)
+		return E_FAIL;
+
 	return S_OK;
 }
 
@@ -285,8 +290,35 @@ HRESULT CGameInstance::Bind_Transform(shared_ptr<class CShader> pShader, const c
 	return m_pPipeLine->Bind_Transform(pShader, pConstantName, eType);
 }
 
+HRESULT CGameInstance::Net_Connect(const string& strIP, uint16_t iPort)
+{
+	return m_pNetClient->Connect(strIP, iPort);
+}
+
+void CGameInstance::Net_Disconnect()
+{
+	m_pNetClient->Disconnect();
+}
+
+bool_t CGameInstance::Net_Send(const void* pPacket, uint32_t iSize)
+{
+	return m_pNetClient->Send(pPacket, iSize);
+}
+
+void CGameInstance::Net_PopPackets(vector<NET_PACKET>& Out)
+{
+	m_pNetClient->Pop_Packets(Out);
+}
+
+CNetClient::STATE CGameInstance::Get_NetState() const
+{
+	return m_pNetClient ? m_pNetClient->Get_State() : CNetClient::STATE::IDLE;
+}
+
 void CGameInstance::Release_Engine()
 {
+	/* 네트워크 먼저: 수신 스레드를 끝내고(join) 나서 나머지를 정리한다 */
+	m_pNetClient.reset();
 	m_pPipeLine.reset();
 	m_pRenderer.reset();
 	m_pObject_Manager.reset();

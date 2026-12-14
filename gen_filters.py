@@ -43,12 +43,16 @@ ENGINE_RULES = [
     (r"Animator", r"02. Utility\04. Component\Sprite\Animator"),
     (r"PipeLine", r"02. Utility\05. PipeLine"),
     (r"Box3|Ellipse3|Camera2D", r"02. Utility\06. Math"),
+    (r"NetClient|SocketUtil", r"01. System\02. Network"),
+    (r"MessageQueue|PacketAssembler", r"01. System\02. Network\Common"),
     (r"Engine_.*", r"99. Defines"),
     (r"Shader_.*|Engine_Shader_Defines", r"03. ShaderFiles"),
 ]
 
 CLIENT_RULES = [
     (r"MainApp", r"00. MainApp"),
+    (r"NetSync", r"00. MainApp\Network"),
+    (r"Packet", r"00. MainApp\Network\Packet"),
     (r"Level_Field|FieldData", r"01. Levels\Field"),
     (r"Level_Field_Debug", r"01. Levels\Field\Debug"),
     (r"Level_Loading", r"01. Levels\Loading"),
@@ -156,8 +160,24 @@ def generate(vcxproj_path, rules):
     return len(unsorted)
 
 
+# 서버(콘솔) / 네트워크 테스트
+SERVER_RULES = [
+    (r"main", r"00. Main"),
+    (r"Server", r"01. Server"),
+    (r"Session", r"01. Server\Session"),
+    (r"Server_Defines", r"99. Defines"),
+    (r"Packet", r"98. Shared (Client)"),
+]
+
+TEST_RULES = [
+    (r"NetTest", r"00. Tests"),
+    (r"Server|Session", r"01. Server (shared source)"),
+]
+
 if __name__ == "__main__":
     n = 0
     n += generate(os.path.join(ROOT, "Engine", "Default", "Engine.vcxproj"), ENGINE_RULES)
     n += generate(os.path.join(ROOT, "Client", "Default", "Client.vcxproj"), CLIENT_RULES)
+    n += generate(os.path.join(ROOT, "Server", "Default", "Server.vcxproj"), SERVER_RULES)
+    n += generate(os.path.join(ROOT, "Tests", "Default", "NetTest.vcxproj"), TEST_RULES)
     sys.exit(1 if n else 0)
