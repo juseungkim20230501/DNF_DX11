@@ -3,6 +3,8 @@
 #include "Client_Defines.h"
 #include "Level.h"
 #include "FieldData.h"
+#include "NetSync.h"
+#include "Actor.h"
 #include <deque>
 
 NS_BEGIN(Client)
@@ -75,6 +77,12 @@ private:
 private: /* 네트워크 */
 	void Sync_RemotePlayers();
 	void Send_LocalState();
+	void Sync_Monsters();				/* 방장 판단, 방장이 아니면 받은 몬스터 상태 적용 */
+	void Send_MonsterState();			/* 방장: 몬스터 상태 보내기 */
+	void Add_NetHitEvents(vector<CActor::HIT_EVENT>& Events);	/* 방장: 받은 HIT → 판정 결과 목록에 넣기 */
+	shared_ptr<class CMonster> Find_NetMonster(uint8_t iID) const;
+	bool_t m_isMonsterHost = { true };	/* 오프라인·혼자면 항상 true */
+	vector<CNetSync::MONSTER_POSE> m_MonsterPoses;	/* 프레임마다 재사용 */
 
 private:
 	void Check_Hits(f32_t fTimeDelta);

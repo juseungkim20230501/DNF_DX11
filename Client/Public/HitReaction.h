@@ -20,6 +20,7 @@ typedef struct tagHitReaction
 	const struct tagEffectDesc* pFreezeBack = { nullptr };	/* 얼음 덩어리 뒤판 (몸 뒤) */
 	const struct tagEffectDesc* pFreezeFront = { nullptr };	/* 앞판 (몸 앞, 하이라이트) */
 	const struct tagEffectDesc* pFreezeBreak = { nullptr };	/* 풀릴 때 깨지는 이펙트 */
+	string strFreezeEffect;			/* 위 세 이펙트의 이름 앞부분 (네트워크로 보낼 때: 받는 쪽이 자기 표에서 다시 찾는다) */
 	f32_t fBlackout = {};			/* 검은 실루엣 시간 */
 	f32_t fHold = {};				/* 붙잡기: 이 시간 동안 공중 fHoldHeight에 피격 자세로 고정 */
 	f32_t fHoldHeight = {};

@@ -39,6 +39,7 @@ HRESULT CLevel_Field::Initialize(LEVEL eLevel, LEVEL ePrevLevel)
 	g_fFloorRight = m_Data.fFloor[2];
 	g_fFloorBottom = m_Data.fFloor[3];
 	m_isSkillEnabled = m_Data.isSkillEnabled;
+	CNetSync::Get().Enter_Level(static_cast<uint8_t>(m_eLevel));		/* 몬스터 방장을 정하는 "이 레벨에 있던 시간"의 시작점 */
 
 	if (FAILED(Ready_Camera()))
 		return E_FAIL;
@@ -79,12 +80,14 @@ void CLevel_Field::Update(f32_t fTimeDelta)
 	/* 레벨 Update는 오브젝트 Update·Late_Update 뒤에 불린다 → 이번 프레임 위치·애니메이션 프레임 기준으로 판정 */
 	Remove_DeadMonsters();
 	Sync_RemotePlayers();		/* 원격 플레이어 생성·삭제·위치 적용 (네트워크) */
+	Sync_Monsters();			/* 몬스터 방장이 아니면 받은 몬스터 상태 적용 */
 	Check_Hits(fTimeDelta);
 	Check_Clear(fTimeDelta);
 	Update_DungeonSelect();
 	Check_Portals();
 	Update_Camera();
 	Send_LocalState();			/* 이번 프레임 결과(위치·클립)를 보낸다 (초당 20번으로 제한) */
+	Send_MonsterState();		/* 몬스터 방장이면 몬스터 상태도 */
 
 	/* 레벨 바꾸기는 맨 마지막: Change_Level이 이 레벨 객체를 지우므로 이후 멤버를 건드리면 안 된다.
 	   이번 프레임에 렌더러에 올라간 오브젝트는 렌더 목록의 shared_ptr로 이 프레임까지 살아 있다 */
@@ -103,7 +106,17 @@ HRESULT CLevel_Field::Render()
 
 #ifdef _DEBUG
 	/* 자동 테스트가 창 제목으로 레벨·로컬 플레이어 위치를 확인한다 */
-	string strTitle = string("DNF - ") + Get_LevelName(m_eLevel);
+	/* 디버그: 레벨 시작 후 가장 길었던 프레임 시간 (멈춤 확인용) */
+	static f32_t s_fMaxDelta = 0.f, s_fWindow = 0.f, s_fShown = 0.f;
+	s_fMaxDelta = max(s_fMaxDelta, m_fTimeDelta);
+	if ((s_fWindow += m_fTimeDelta) >= 1.f)		/* 1초마다 새로 잼 */
+	{
+		s_fShown = s_fMaxDelta;
+		s_fMaxDelta = 0.f;
+		s_fWindow = 0.f;
+	}
+	s_fShown = max(s_fShown, s_fMaxDelta);
+	string strTitle = string("DNF - ") + Get_LevelName(m_eLevel) + " dtmax" + to_string(static_cast<int32_t>(s_fShown * 1000.f)) + "ms";
 	if (m_iLocalPlayer < m_Players.size())
 	{
 		const float3_t vPos = m_Players[m_iLocalPlayer]->Get_Position();
@@ -112,6 +125,16 @@ HRESULT CLevel_Field::Render()
 	}
 	if (CNetSync::Get().Is_Online())
 		strTitle += " net #" + to_string(CNetSync::Get().Get_MyID()) + " +" + to_string(CNetSync::Get().Get_Members().size());
+	if (m_iLocalPlayer < m_Players.size())
+		strTitle += " me:" + m_Players[m_iLocalPlayer]->Get_Animator()->Get_ClipName() + "#" + to_string(m_Players[m_iLocalPlayer]->Get_Animator()->Get_Frame())
+			+ (m_Players[m_iLocalPlayer]->Is_HitStopped() ? " STOP" : "");
+	strTitle += m_isMonsterHost ? " HOST" : " PUPPET";
+	for (auto& pActor : m_Monsters)		/* 몬스터 (자동 테스트가 두 창을 비교) */
+	{
+		auto pMonster = static_pointer_cast<CMonster>(pActor);
+		strTitle += " m" + to_string(pMonster->Get_NetID()) + "(" + to_string(static_cast<int32_t>(pMonster->Get_Position().x)) + " hp" + to_string(pMonster->Get_HP())
+			+ " " + pMonster->Get_Animator()->Get_ClipName() + (pMonster->Is_Frozen() ? " ICE" : "") + (pMonster->Is_Predicting() ? " PRED" : "") + " z" + to_string(static_cast<int32_t>(pMonster->Get_Position().z)) + ")";
+	}
 	for (auto& pPlayer : m_Players)		/* 원격 캐릭터 위치 (자동 테스트가 상대 창의 내 위치와 비교) */
 	{
 		if (pPlayer->Is_Local())
@@ -217,6 +240,8 @@ HRESULT CLevel_Field::Ready_Layer_Monster(const wstring_t& strLayerTag)
 
 		/* AI 대상 = 레벨의 플레이어 목록 (가리키기만 하므로 목록이 나중에 채워져도 된다) */
 		static_pointer_cast<CMonster>(pGameObject)->Set_Targets(&m_PlayerActors);
+		/* 네트워크 번호 = 표 안 순서. 모든 클라가 같은 레벨 데이터로 만들므로 같은 몬스터는 같은 번호 */
+		static_pointer_cast<CMonster>(pGameObject)->Set_NetID(static_cast<uint8_t>(m_Monsters.size()));
 		m_Monsters.push_back(static_pointer_cast<CActor>(pGameObject));
 	}
 
@@ -325,6 +350,134 @@ void CLevel_Field::Sync_RemotePlayers()
 		m_iSelectedPlayer = m_iLocalPlayer;
 }
 
+void CLevel_Field::Sync_Monsters()
+{
+	CNetSync& Net = CNetSync::Get();
+	const uint8_t iMyLevel = static_cast<uint8_t>(m_eLevel);
+
+	/* 1) 방장이 바뀌었으면 몬스터를 꼭두각시 ↔ AI로 전환 */
+	const bool_t isHost = Net.Is_MonsterHost(iMyLevel);
+	if (isHost != m_isMonsterHost)
+	{
+		m_isMonsterHost = isHost;
+		for (auto& pActor : m_Monsters)
+			static_pointer_cast<CMonster>(pActor)->Set_Puppet(!isHost);
+	}
+	if (isHost)
+		return;
+
+	/* 2) 방장이 보낸 상태를 0.1초 늦은 시점으로 보간해 적용. 아직 못 받았으면 마지막 모습 그대로 */
+	if (Net.Sample_Monsters(Net.Get_MonsterHostID(iMyLevel), iMyLevel, m_MonsterPoses))
+	{
+		CEffectTable* pEffects = (m_iLocalPlayer < m_Players.size()) ? &m_Players[m_iLocalPlayer]->Get_EffectTable() : nullptr;
+
+		for (auto& pActor : m_Monsters)
+		{
+			auto pMonster = static_pointer_cast<CMonster>(pActor);
+			auto iter = find_if(m_MonsterPoses.begin(), m_MonsterPoses.end(),
+				[&](const CNetSync::MONSTER_POSE& Pose) { return Pose.iID == pMonster->Get_NetID(); });
+
+			/* 방장 목록에 없음 = 방장 화면에서 사라짐. 한 번도 못 본 몬스터(늦게 들어옴)는 파편 없이 조용히 */
+			if (iter == m_MonsterPoses.end())
+			{
+				if (!pMonster->Is_NetSeen())
+					pMonster->Set_SkipBurst();
+				pMonster->Set_Dead();
+				continue;
+			}
+
+			pMonster->Apply_NetPose(iter->vPos, iter->fDir, iter->strClip, iter->fClipTime, iter->isHittable);
+			if (pMonster->Is_Predicting())
+				continue;		/* 예측 중: HP·빙결도 내 예측 값 유지 */
+
+			/* 얼음 이펙트는 때린 사람의 이펙트 표에 있다. 직업이 하나라 내 플레이어의 표에서 같은 이름으로 찾는다 */
+			const EFFECT_DESC* pFreeze[3] = {};
+			if (iter->fFreeze > 0.f && pEffects && !iter->strFreezeEffect.empty())
+			{
+				pFreeze[0] = pEffects->Find(iter->strFreezeEffect + "_back");
+				pFreeze[1] = pEffects->Find(iter->strFreezeEffect + "_front");
+				pFreeze[2] = pEffects->Find(iter->strFreezeEffect + "_break");
+			}
+			/* 예측이 끝난 직후: 내 얼음은 이미 깨졌는데 방장 쪽은 아직 조금 남아 있다 → 다시 얼지 않게 무시 */
+			const f32_t fFreeze = (pMonster->Is_FreezeGrace() && !pMonster->Is_Frozen()) ? 0.f : iter->fFreeze;
+			pMonster->Apply_NetStatus(iter->iHP, fFreeze, iter->fBlackout, pFreeze[0], pFreeze[1], pFreeze[2], iter->strFreezeEffect);
+		}
+	}
+
+	for (auto& pActor : m_Monsters)
+		static_pointer_cast<CMonster>(pActor)->Update_Puppet(m_fTimeDelta);
+}
+
+void CLevel_Field::Send_MonsterState()
+{
+	CNetSync& Net = CNetSync::Get();
+	if (!m_isMonsterHost || !Net.Is_Online())
+		return;
+
+	vector<NET_MONSTER> Monsters;
+	for (auto& pActor : m_Monsters)
+	{
+		if (pActor->Is_Dead() || Monsters.size() >= MAX_NET_MONSTERS)
+			continue;
+		auto pMonster = static_pointer_cast<CMonster>(pActor);
+		const float3_t vPos = pMonster->Get_Position();
+		const shared_ptr<CAnimator> pAnimator = pMonster->Get_Animator();
+
+		NET_MONSTER M;
+		M.iID = pMonster->Get_NetID();
+		M.iDir = pMonster->Get_Dir() < 0.f ? -1 : 1;
+		M.iFlags = pMonster->Is_Hittable() ? MONSTER_FLAG_HITTABLE : 0;
+		M.fX = vPos.x;
+		M.fY = vPos.y;
+		M.fZ = vPos.z;
+		M.fClipTime = pAnimator->Get_ClipTime();
+		M.iHP = pMonster->Get_HP();
+		M.fFreeze = pMonster->Get_FreezeTime();
+		M.fBlackout = pMonster->Get_BlackoutTime();
+		Copy_Name(M.szClip, sizeof(M.szClip), pAnimator->Get_ClipName().c_str());
+		Copy_Name(M.szFreezeEffect, sizeof(M.szFreezeEffect), pMonster->Get_FreezeEffect().c_str());
+		Monsters.push_back(M);
+	}
+	Net.Send_MonsterState(static_cast<uint8_t>(m_eLevel), Monsters);
+}
+
+void CLevel_Field::Add_NetHitEvents(vector<CActor::HIT_EVENT>& Events)
+{
+	vector<CNetSync::NET_HIT> Hits;
+	CNetSync::Get().Pop_Hits(static_cast<uint8_t>(m_eLevel), Hits);
+	if (!m_isMonsterHost)
+		return;		/* 방장이 아니면 버린다 (방장이 바뀌는 순간 잠깐 겹칠 수 있음) */
+
+	for (auto& Hit : Hits)
+	{
+		/* 때린 사람 = 그 번호의 원격 플레이어. hit 데이터는 그 사람의 동작 표(같은 직업 데이터)에서 찾는다 */
+		auto iterPlayer = find_if(m_Players.begin(), m_Players.end(), [&](const shared_ptr<CPlayer>& p)
+			{ return !p->Is_Local() && p->Get_PlayerID() == Hit.iSenderID; });
+		shared_ptr<CMonster> pMonster = Find_NetMonster(Hit.iMonsterID);
+		if (iterPlayer == m_Players.end() || !pMonster || !pMonster->Is_Hittable())
+			continue;
+
+		const ACTION_DESC* pDesc = (*iterPlayer)->Find_Action(Hit.strAction);
+		if (!pDesc || Hit.iHit >= pDesc->Hits.size())
+			continue;
+
+		const HIT_DESC& Desc = pDesc->Hits[Hit.iHit];
+		Events.push_back(CActor::HIT_EVENT{ iterPlayer->get(), pMonster.get(), Hit.strAction, Hit.iHit, 0,
+			Desc.fStun, Desc.fHitStop, Desc.fPush, Desc.fLaunch, Desc.iDamage, Hit.fDir, Hit.isProjectile, &Desc });
+	}
+}
+
+shared_ptr<CMonster> CLevel_Field::Find_NetMonster(uint8_t iID) const
+{
+	for (auto& pActor : m_Monsters)
+	{
+		auto pMonster = static_pointer_cast<CMonster>(pActor);
+		if (pMonster->Get_NetID() == iID && !pMonster->Is_Dead())
+			return pMonster;
+	}
+	return nullptr;
+}
+
 void CLevel_Field::Send_LocalState()
 {
 	if (m_iLocalPlayer >= m_Players.size())
@@ -358,7 +511,7 @@ void CLevel_Field::Remove_DeadMonsters()
 		{
 			/* 파편 연출: 몸 높이 중간에서, 날아가던 방향(= 맞은 쪽이 보던 방향의 반대)으로 */
 			auto pMonster = static_pointer_cast<CMonster>(*iter);
-			if (!pMonster->Get_DeathPieces().empty())
+			if (!pMonster->Get_DeathPieces().empty() && !pMonster->Is_SkipBurst())
 			{
 				CDeathBurst::DEATHBURST_DESC Desc{};
 				Desc.vPosition = pMonster->Get_Position();
@@ -410,8 +563,14 @@ void CLevel_Field::Check_Hits(f32_t fTimeDelta)
 		if (!pPlayer->Is_Local())
 			pPlayer->Check_Hits(m_Monsters, RemoteEvents);
 
-	for (auto& Event : Events)
+	/* 몬스터 방장: 다른 사람이 보낸 HIT도 내 판정 결과처럼 적용 (때린 사람 화면 기준 판정이므로 위치를 다시 검사하지 않음) */
+	const size_t iNumLocalEvents = Events.size();
+	Add_NetHitEvents(Events);
+
+	for (size_t iEvent = 0; iEvent < Events.size(); ++iEvent)
 	{
+		const CActor::HIT_EVENT& Event = Events[iEvent];
+		const bool_t isNetHit = (iEvent >= iNumLocalEvents);		/* 다른 사람이 때린 것 (방장만) */
 		/* 반응 적용: 맞은 쪽 = 경직 + 히트스톱(떨림), 때린 쪽 = 같은 시간 히트스톱.
 		   한 프레임에 여러 대상을 맞혀도 때린 쪽은 가장 긴 값 한 번만 멈춘다 (Apply_HitStop이 max) */
 		HIT_REACTION tReaction{};
@@ -437,6 +596,7 @@ void CLevel_Field::Check_Hits(f32_t fTimeDelta)
 				tReaction.pFreezeBack = Effects.Find(Event.pHit->strFreezeEffect + "_back");
 				tReaction.pFreezeFront = Effects.Find(Event.pHit->strFreezeEffect + "_front");
 				tReaction.pFreezeBreak = Effects.Find(Event.pHit->strFreezeEffect + "_break");
+				tReaction.strFreezeEffect = Event.pHit->strFreezeEffect;
 			}
 		}
 
@@ -448,8 +608,24 @@ void CLevel_Field::Check_Hits(f32_t fTimeDelta)
 			m_pDamageFont->Add(vHead, tReaction.iDamage, isPlayerHit ? CDamageFont::STYLE::PLAYER : CDamageFont::STYLE::MONSTER, Event.pTarget);
 		}
 
-		Event.pTarget->Take_Hit(tReaction);
-		if (!Event.isProjectile)
+		/* 방장이 아닌데 내가 몬스터를 때렸다: 몬스터 HP·반응의 최종 결과는 방장이 정하므로 방장에게 알린다.
+		   동시에 내 화면에서는 반응을 예측해 바로 보여 준다 (방장 결과는 왕복 + 0.1초 뒤에 오므로 기다리면 늦게 느껴짐).
+		   막타는 예측하지 않는다: 내 화면에서 먼저 죽였는데 방장 쪽에서 안 죽으면(기상 무적 등) 되살릴 수 없으므로 → 쓰러지는 연출은 방장 결과로 */
+		if (!isPlayerHit && !m_isMonsterHost)
+		{
+			auto pMonster = static_pointer_cast<CMonster>(*find_if(m_Monsters.begin(), m_Monsters.end(),
+				[&](const shared_ptr<CActor>& p) { return p.get() == Event.pTarget; }));
+			CNetSync::Get().Send_Hit(static_cast<uint8_t>(m_eLevel), pMonster->Get_NetID(), static_cast<uint8_t>(Event.iHit),
+				Event.isProjectile, Event.fDir, Event.strAction);
+
+			HIT_REACTION tPredict = tReaction;
+			tPredict.iDamage = min(tPredict.iDamage, max(0, pMonster->Get_HP() - 1));
+			pMonster->Predict_Hit(tPredict);
+		}
+		else
+			Event.pTarget->Take_Hit(tReaction);
+
+		if (!Event.isProjectile && !isNetHit)
 			Event.pAttacker->Apply_HitStop(Event.fHitStop);
 
 		m_HitFlash[Event.pTarget] = 0.2f;

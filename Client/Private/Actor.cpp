@@ -274,6 +274,7 @@ void CActor::Take_Hit(const HIT_REACTION& tReaction)
 		m_pFreezeBack = tReaction.pFreezeBack;
 		m_pFreezeFront = tReaction.pFreezeFront;
 		m_pFreezeBreak = tReaction.pFreezeBreak;
+		m_strFreezeEffect = tReaction.strFreezeEffect;
 	}
 
 	/* 슈퍼아머: 하던 동작을 계속하고 떨지도 않는다 (원작과 같이 히트스톱·데미지만).
@@ -584,6 +585,29 @@ void CActor::Check_ProjectileHits(const vector<shared_ptr<CActor>>& Targets, vec
 			}
 		}
 	}
+}
+
+void CActor::Apply_NetStatus(int32_t iHP, f32_t fFreeze, f32_t fBlackout, const EFFECT_DESC* pBack, const EFFECT_DESC* pFront,
+	const EFFECT_DESC* pBreak, const string& strFreezeEffect)
+{
+	m_iHP = iHP;
+	m_fBlackoutTime = fBlackout;
+
+	if (fFreeze > 0.f)
+	{
+		if (!Is_Frozen())		/* 새로 얼음: Take_Hit과 같은 시작 처리 */
+		{
+			m_fFreezeElapsed = 0.f;
+			m_fFreezeFrontDelay = max(0.f, fBlackout - FREEZE_FRONT_FADE_TIME * 0.5f);
+		}
+		m_fFreezeTime = fFreeze;
+		m_pFreezeBack = pBack;
+		m_pFreezeFront = pFront;
+		m_pFreezeBreak = pBreak;
+		m_strFreezeEffect = strFreezeEffect;
+	}
+	else if (Is_Frozen())
+		Break_Freeze();
 }
 
 void CActor::Break_Freeze()

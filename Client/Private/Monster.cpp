@@ -120,6 +120,10 @@ HRESULT CMonster::Load_Data()
 
 void CMonster::Update(f32_t fTimeDelta)
 {
+	/* 꼭두각시: 레벨이 받은 상태를 넣고 Update_Puppet을 부른다. 여기서는 아무것도 계산하지 않는다 */
+	if (m_isPuppet)
+		return;
+
 	/* 히트스톱 중에는 애니메이션·경직·공중 이동 모두 멈춘다 */
 	if (Update_HitStop(fTimeDelta))
 		return;
@@ -428,6 +432,149 @@ void CMonster::Update_Attack(f32_t fTimeDelta)
 }
 
 /* ───────── 상태 ───────── */
+
+void CMonster::Set_Puppet(bool_t isPuppet)
+{
+	if (m_isPuppet == isPuppet)
+		return;
+	m_isPuppet = isPuppet;
+
+	/* 어느 쪽으로 바뀌든 진행 중이던 동작·피격 반응은 버린다 (상태의 주인이 바뀜) */
+	Clear_Action();
+	m_HitReaction.Reset();
+	m_fHitStop = 0.f;
+	m_isPredicting = m_isBlendPending = false;
+	m_fBlendTime = m_fFreezeGrace = 0.f;
+
+	if (!isPuppet)
+	{
+		/* 방장이 나가서 내가 이어받음: 받은 마지막 위치·HP에서 AI를 다시 시작 */
+		if (!Is_Alive())
+		{
+			Set_Dead();			/* 쓰러지는 중이던 몬스터 → 바로 사라짐(파편) */
+			return;
+		}
+		float3_t vPos = Get_Position();
+		vPos.z = 0.f;
+		Set_Position(vPos);
+		Change_State(STATE::IDLE);
+	}
+}
+
+void CMonster::Apply_NetPose(const float3_t& vPos, f32_t fDir, const string& strClip, f32_t fClipTime, bool_t isHittable)
+{
+	m_strNetClip = strClip;
+	m_isNetSeen = true;
+	if (m_isPredicting)
+		return;		/* 예측 중: 내 반응이 우선 (방장 결과는 아직 과거 모습이라 따르면 반응이 되감겨 보임) */
+
+	/* 예측이 막 끝남: 예측 위치와 방장 위치의 차이를 0.2초 동안 줄여 간다 (순간이동 대신 미끄러지듯 맞춤) */
+	if (m_isBlendPending)
+	{
+		XMStoreFloat3(&m_vBlendOffset, XMLoadFloat3(&m_vBlendFrom) - XMLoadFloat3(&vPos));
+		m_fBlendTime = PREDICT_BLEND_TIME;
+		m_isBlendPending = false;
+	}
+	float3_t vShown = vPos;
+	if (m_fBlendTime > 0.f)
+		XMStoreFloat3(&vShown, XMLoadFloat3(&vPos) + XMLoadFloat3(&m_vBlendOffset) * (m_fBlendTime / PREDICT_BLEND_TIME));
+
+	Set_Position(vShown);
+	m_fDir = fDir;
+	if (m_pAnimatorCom->Find_Clip(strClip))
+	{
+		m_pAnimatorCom->Play(strClip);
+		m_pAnimatorCom->Seek(fClipTime);
+	}
+	m_isNetHittable = isHittable;
+}
+
+bool_t CMonster::Is_ReactionClip(const string& strClip)
+{
+	return strClip == "hit1" || strClip == "hit2" || strClip == "air" || strClip == "bounce" || strClip == "down" || strClip == "getup";
+}
+
+void CMonster::Predict_Hit(const HIT_REACTION& tReaction)
+{
+	if (!m_isPuppet)
+		return;
+
+	const bool_t wasPredicting = m_isPredicting;
+	m_isPredicting = true;
+	m_isBlendPending = false;
+	m_fBlendTime = 0.f;
+	Take_Hit(tReaction);
+
+	/* 반응이 안 생겼으면(슈퍼아머, 빙결 없음) 예측할 것이 없다 → 방장 상태를 계속 따른다 (공격 모션이 멈추지 않게) */
+	if (!m_HitReaction.Is_Active() && !Is_Frozen())
+	{
+		m_isPredicting = wasPredicting;
+		return;
+	}
+	m_fPredictTime = 0.f;
+	m_fPredictWait = 0.f;
+}
+
+void CMonster::Update_Puppet(f32_t fTimeDelta)
+{
+	if (!m_isPuppet)
+		return;
+
+	m_fFreezeGrace = max(0.f, m_fFreezeGrace - fTimeDelta);
+
+	/* 예측 중: 원래 몬스터 Update처럼 히트스톱·빙결 → 피격 반응을 내 화면에서 직접 돌린다 */
+	if (m_isPredicting)
+	{
+		m_fPredictTime += fTimeDelta;
+		if (!Update_HitStop(fTimeDelta))
+		{
+			m_Effects.Update(fTimeDelta);
+			Update_HitReaction(fTimeDelta);
+			m_pAnimatorCom->Update(fTimeDelta);
+		}
+
+		/* 끝내기: 내 반응이 끝났고, 방장 결과가 도착할 만큼 시간이 지났고, 방장 쪽도 반응 클립이 끝났으면.
+		   방장 쪽이 아직 반응 중인데 돌아가면 끝난 반응이 다시 한 번 재생돼 보인다 → 최대 0.6초까지 기다림 */
+		const bool_t isLocalDone = !m_HitReaction.Is_Active() && !Is_Frozen() && m_fHitStop <= 0.f;
+		if (isLocalDone && m_fPredictTime >= PREDICT_MIN_TIME)
+		{
+			m_fPredictWait += fTimeDelta;
+			if (!Is_ReactionClip(m_strNetClip) || m_fPredictWait > PREDICT_MAX_WAIT)
+			{
+				m_isPredicting = false;
+				m_isBlendPending = true;
+				m_vBlendFrom = Get_Position();
+				m_fFreezeGrace = 0.5f;
+			}
+		}
+		return;
+	}
+
+	m_fBlendTime = max(0.f, m_fBlendTime - fTimeDelta);
+	m_Effects.Update(fTimeDelta);
+
+	/* 공격 동작은 보내지 않고 클립으로 알아낸다: 지금 클립이 공격 동작의 클립이면 그 동작.
+	   동작이 걸려야 ① 동작 이펙트(타우 캡틴 내려찍기 충격파)가 나오고 ② 내 플레이어가 그 공격에 맞는 판정을 할 수 있다 */
+	const string& strClip = m_pAnimatorCom->Get_ClipName();
+	if (m_pAction && m_pAction->strClip != strClip)
+		Clear_Action();
+
+	if (!m_pAction)
+	{
+		for (auto& Attack : m_tData.Attacks)
+		{
+			const ACTION_DESC* pDesc = m_Actions.Find(Attack.strName);
+			if (pDesc && pDesc->strClip == strClip)
+			{
+				Set_Action(Attack.strName, pDesc);
+				break;
+			}
+		}
+	}
+
+	if (m_pAction)
+		Spawn_ActionEffects();
+}
 
 void CMonster::Change_State(STATE eState)
 {

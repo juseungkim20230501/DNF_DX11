@@ -20,7 +20,7 @@ namespace Client
 	using Engine::PACKET_HEADER;
 	using Engine::NET_PACKET;
 
-	constexpr uint16_t PROTOCOL_VERSION = 3;		/* 2: STATE 추가, 3: ACTION 추가 */
+	constexpr uint16_t PROTOCOL_VERSION = 4;		/* 2: STATE, 3: ACTION, 4: 몬스터 동기화 (STATE에 레벨 체류 시간, MONSTER_STATE, HIT) */
 	constexpr uint16_t DEFAULT_PORT = 7777;
 	constexpr uint32_t MAX_PARTY = 4;			/* 한 서버 최대 인원 (목표는 2명, 여유로 4) */
 	constexpr uint32_t JOB_NAME_LEN = 16;
@@ -40,6 +40,8 @@ namespace Client
 		   → 다른 사람인 척 보낼 수 없다 */
 		STATE = 100,		/* 내 위치·방향·애니메이션 (초당 20번) */
 		ACTION,				/* 동작 시작 (평타·스킬·백스텝 등, 시작하는 순간 한 번) */
+		MONSTER_STATE,		/* 방장 → 모두: 그 레벨 몬스터 전부의 상태 (초당 20번, 길이가 몬스터 수에 따라 다름) */
+		HIT,				/* 방장이 아닌 사람 → 방장: 내가 몬스터를 때렸다 (방장만 적용) */
 		END
 	};
 
@@ -102,6 +104,7 @@ namespace Client
 		int8_t			iDir = 1;			/* 1 오른쪽, -1 왼쪽 */
 		float			fX = 0.f, fY = 0.f, fZ = 0.f;	/* x 좌우, y 깊이, z 높이 */
 		float			fClipTime = 0.f;	/* 클립 시작부터 흐른 시간 → 받는 쪽이 같은 프레임으로 맞춤 */
+		uint32_t		iLevelTimeMs = 0;	/* 이 레벨에 들어온 지 지난 시간(ms) → 가장 오래 있던 사람이 몬스터 방장 */
 		char			szClip[CLIP_NAME_LEN] = {};
 	} PKT_STATE;
 
@@ -116,7 +119,50 @@ namespace Client
 		uint8_t			iFlags = 0;			/* ACTION_FLAG_* */
 		char			szAction[CLIP_NAME_LEN] = {};	/* 동작 이름 (actions.json 키) */
 	} PKT_ACTION;
+
+	/* 몬스터 하나의 상태 (64바이트). 방장이 계산한 결과 그대로 */
+	constexpr size_t MONSTER_CLIP_LEN = 16;
+	constexpr uint32_t MAX_NET_MONSTERS = 32;
+	typedef struct tagNetMonster
+	{
+		uint8_t		iID = 0;			/* 레벨 데이터 "monsters" 안의 순서 (모든 클라가 같은 표로 만들므로 같은 몬스터 = 같은 번호) */
+		int8_t		iDir = 1;
+		uint8_t		iFlags = 0;			/* MONSTER_FLAG_* */
+		uint8_t		iPad = 0;
+		float		fX = 0.f, fY = 0.f, fZ = 0.f;
+		float		fClipTime = 0.f;
+		int32_t		iHP = 0;
+		float		fFreeze = 0.f;		/* 남은 빙결 시간 (0 = 안 얼음) */
+		float		fBlackout = 0.f;	/* 남은 검은 실루엣 시간 */
+		char		szClip[MONSTER_CLIP_LEN] = {};
+		char		szFreezeEffect[MONSTER_CLIP_LEN] = {};	/* 얼음 이펙트 이름 (iw_freeze → _back/_front/_break) */
+	} NET_MONSTER;
+	constexpr uint8_t MONSTER_FLAG_HITTABLE = 0x01;		/* 맞을 수 있음 (기상 무적·죽음이면 꺼짐) */
+
+	/* 몬스터 상태 패킷 머리. 뒤에 NET_MONSTER가 iCount개 붙는다 (가변 길이 → 받을 때 크기 = 머리 + iCount × 64 확인) */
+	typedef struct tagPktMonsterState
+	{
+		RELAY_HEADER	Relay;
+		uint32_t		iTimeMs = 0;
+		uint8_t			iLevel = 0;
+		uint8_t			iCount = 0;			/* 살아 있는(아직 안 사라진) 몬스터 수. 목록에 없는 번호 = 사라짐 */
+	} PKT_MONSTER_STATE;
+
+	/* 몬스터 때림 (36바이트). 판정은 때린 사람 화면 기준 → 방장은 위치를 다시 검사하지 않고 그대로 적용한다 */
+	typedef struct tagPktHit
+	{
+		RELAY_HEADER	Relay;
+		uint8_t			iLevel = 0;
+		uint8_t			iMonsterID = 0;
+		uint8_t			iHit = 0;			/* 동작 안 hit 번호 */
+		uint8_t			iFlags = 0;			/* HIT_FLAG_* */
+		int8_t			iDir = 1;			/* 넉백 방향 */
+		uint8_t			iPad = 0;
+		char			szAction[CLIP_NAME_LEN] = {};	/* 동작 또는 투사체 이름 → 방장이 때린 사람의 동작 표에서 hit 데이터를 찾는다 */
+	} PKT_HIT;
 #pragma pack(pop)
+
+	constexpr uint8_t HIT_FLAG_PROJECTILE = 0x01;
 
 	constexpr uint8_t ACTION_FLAG_CANCEL = 0x01;	/* 하던 동작을 끊고 시작 (받는 쪽도 캔슬 잔상을 그림) */
 
@@ -146,6 +192,10 @@ namespace Client
 
 	static_assert(sizeof(PACKET_HEADER) == 4, "packet header must be 4 bytes");
 	static_assert(sizeof(RELAY_HEADER) == 6, "relay header must be 6 bytes");
-	static_assert(sizeof(PKT_STATE) == 52, "state packet size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(PKT_STATE) == 56, "state packet size changed: check PROTOCOL_VERSION");
 	static_assert(sizeof(PKT_ACTION) == 36, "action packet size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(NET_MONSTER) == 64, "monster entry size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(PKT_MONSTER_STATE) == 12, "monster state header size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(PKT_HIT) == 36, "hit packet size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(PKT_MONSTER_STATE) + MAX_NET_MONSTERS * sizeof(NET_MONSTER) <= Engine::MAX_PACKET_SIZE, "monster state packet too big");
 }

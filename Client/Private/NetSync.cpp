@@ -152,6 +152,15 @@ void CNetSync::Handle_Packet(const NET_PACKET& Packet)
 			On_Action(*pAction);
 		break;
 
+	case PACKET_TYPE::MONSTER_STATE:
+		On_MonsterState(Packet);		/* 가변 길이라 As<T>를 못 씀 → 안에서 크기 검사 */
+		break;
+
+	case PACKET_TYPE::HIT:
+		if (const PKT_HIT* pHit = Packet.As<PKT_HIT>())
+			On_Hit(*pHit);
+		break;
+
 	default:
 		break;		/* 모르는 종류(새 버전 패킷 등)는 버린다 */
 	}
@@ -170,6 +179,7 @@ void CNetSync::On_State(const PKT_STATE& State)
 	Snapshot.fDir = State.iDir < 0 ? -1.f : 1.f;
 	Snapshot.strClip = Read_Name(State.szClip, sizeof(State.szClip));
 	Snapshot.fClipTime = State.fClipTime;
+	Snapshot.fLevelTime = State.iLevelTimeMs / 1000.f;
 
 	/* 시계 차이: (내가 받은 시각 - 상대가 보낸 시각)은 "두 시계의 차 + 전달 지연"이다.
 	   지연은 항상 0 이상이므로 지금까지 중 가장 작은 값이 실제 시계 차에 가장 가깝다 */
@@ -185,6 +195,7 @@ void CNetSync::On_State(const PKT_STATE& State)
 	{
 		pMember->Snapshots.clear();
 		pMember->Actions.clear();
+		pMember->MonsterSnapshots.clear();
 	}
 	pMember->iLevel = State.iLevel;
 
@@ -248,6 +259,201 @@ void CNetSync::Pop_DueActions(uint16_t iID, uint8_t iLevel, vector<ACTION_EVENT>
 	}
 }
 
+void CNetSync::Enter_Level(uint8_t iLevel)
+{
+	m_fLevelEnterTime = Now();
+	m_fLastMonsterSendTime = -1.0;
+	m_PendingHits.clear();
+}
+
+uint16_t CNetSync::Get_MonsterHostID(uint8_t iLevel) const
+{
+	if (!Is_Online())
+		return 0;
+
+	/* 후보 = 나 + 같은 레벨에 있는 사람. 각자 "이 레벨에 있던 시간"이 가장 긴 사람이 방장.
+	   상대 시간 = 마지막 STATE에 적힌 값 + 그 뒤로 흐른 시간. 위치가 1초 넘게 안 온 사람(로딩 중·끊김 직전)은 빼서 방장이 멈춰 있지 않게 */
+	uint16_t iBestID = m_iMyID;
+	f64_t fBestTime = Now() - m_fLevelEnterTime;
+
+	for (const auto& Member : m_Members)
+	{
+		if (Member.iLevel != iLevel || Member.Snapshots.empty() || !Member.hasClockOffset)
+			continue;
+
+		const SNAPSHOT& Last = Member.Snapshots.back();
+		const f64_t fSince = (Now() - Member.fClockOffset) - Last.fTime;
+		if (fSince > 1.0)
+			continue;
+
+		/* 거의 동시에 들어왔으면(0.5초 안) 번호가 작은 쪽. 양쪽 클라가 같은 결론을 내야 하므로 차이가 애매한 경우를 규칙으로 정한다 */
+		const f64_t fTime = Last.fLevelTime + fSince;
+		const bool_t isBetter = (fTime > fBestTime + 0.5) || (abs(fTime - fBestTime) <= 0.5 && Member.iID < iBestID);
+		if (isBetter)
+		{
+			iBestID = Member.iID;
+			fBestTime = fTime;
+		}
+	}
+	return iBestID;
+}
+
+void CNetSync::Send_MonsterState(uint8_t iLevel, const vector<NET_MONSTER>& Monsters)
+{
+	if (!Is_Online())
+		return;
+	if (none_of(m_Members.begin(), m_Members.end(), [iLevel](const MEMBER& Member) { return Member.iLevel == iLevel; }))
+		return;		/* 같은 레벨에 받을 사람이 없음 */
+
+	const f64_t fNow = Now();
+	if (m_fLastMonsterSendTime >= 0.0 && fNow < m_fLastMonsterSendTime + MONSTER_SEND_INTERVAL)
+		return;
+	m_fLastMonsterSendTime = (m_fLastMonsterSendTime < 0.0 || fNow - m_fLastMonsterSendTime > MONSTER_SEND_INTERVAL * 3.0)
+		? fNow : m_fLastMonsterSendTime + MONSTER_SEND_INTERVAL;
+
+	/* 머리 + 몬스터 수만큼. 몬스터가 0마리여도 보낸다 (= "다 죽었다"를 알림) */
+	const uint32_t iCount = min(static_cast<uint32_t>(Monsters.size()), MAX_NET_MONSTERS);
+	const size_t iSize = sizeof(PKT_MONSTER_STATE) + iCount * sizeof(NET_MONSTER);
+
+	PKT_MONSTER_STATE Head = Make_Packet<PKT_MONSTER_STATE>(PACKET_TYPE::MONSTER_STATE);
+	Head.Relay.Header.iSize = static_cast<uint16_t>(iSize);
+	Head.iTimeMs = static_cast<uint32_t>(fNow * 1000.0);
+	Head.iLevel = iLevel;
+	Head.iCount = static_cast<uint8_t>(iCount);
+
+	vector<char> Bytes(iSize);
+	memcpy(Bytes.data(), &Head, sizeof(Head));
+	if (iCount > 0)
+		memcpy(Bytes.data() + sizeof(Head), Monsters.data(), iCount * sizeof(NET_MONSTER));
+
+	if (CGameInstance::Get().Net_Send(Bytes.data(), static_cast<uint32_t>(iSize)))
+		++m_iNumSent;
+}
+
+void CNetSync::On_MonsterState(const NET_PACKET& Packet)
+{
+	/* 가변 길이: 머리를 먼저 읽고, 실제 크기가 머리 + iCount × 64와 같은지 확인한 뒤에 몬스터를 읽는다
+	   (크기를 믿지 않고 검사 → 잘못된 패킷이 와도 버퍼 밖을 읽지 않음) */
+	if (Packet.Bytes.size() < sizeof(PKT_MONSTER_STATE))
+		return;
+	PKT_MONSTER_STATE Head;
+	memcpy(&Head, Packet.Bytes.data(), sizeof(Head));
+	if (Head.iCount > MAX_NET_MONSTERS || Packet.Bytes.size() != sizeof(Head) + Head.iCount * sizeof(NET_MONSTER))
+		return;
+
+	MEMBER* pMember = Find_Member(Head.Relay.iSenderID);
+	if (!pMember)
+		return;
+
+	MONSTER_SNAPSHOT Snapshot;
+	Snapshot.fTime = Head.iTimeMs / 1000.0;
+	Snapshot.iLevel = Head.iLevel;
+	Snapshot.Monsters.resize(Head.iCount);
+	if (Head.iCount > 0)
+		memcpy(Snapshot.Monsters.data(), Packet.Bytes.data() + sizeof(Head), Head.iCount * sizeof(NET_MONSTER));
+
+	deque<MONSTER_SNAPSHOT>& Snaps = pMember->MonsterSnapshots;
+	if (!Snaps.empty() && (Snaps.back().iLevel != Snapshot.iLevel || Snapshot.fTime <= Snaps.back().fTime))
+		Snaps.clear();
+	Snaps.push_back(std::move(Snapshot));
+	++pMember->iNumMonsterStates;
+
+	while (Snaps.size() > 2 && Snaps.front().fTime < Snaps.back().fTime - SNAPSHOT_KEEP)
+		Snaps.pop_front();
+}
+
+bool_t CNetSync::Sample_Monsters(uint16_t iHostID, uint8_t iLevel, vector<MONSTER_POSE>& Out) const
+{
+	Out.clear();
+	const MEMBER* pMember = Find_Member(iHostID);
+	if (!pMember || !pMember->hasClockOffset || pMember->MonsterSnapshots.empty() || pMember->MonsterSnapshots.back().iLevel != iLevel)
+		return false;
+
+	/* 플레이어와 같은 방식: 0.1초 늦은 시점을 사이에 둔 두 상태 A, B 사이를 채운다 */
+	const deque<MONSTER_SNAPSHOT>& Snaps = pMember->MonsterSnapshots;
+	const f64_t fRenderTime = Get_RenderTime(*pMember, MONSTER_INTERP_DELAY);
+	size_t i = 0;
+	while (i + 1 < Snaps.size() && Snaps[i + 1].fTime <= fRenderTime)
+		++i;
+
+	const MONSTER_SNAPSHOT& A = Snaps[i];
+	const MONSTER_SNAPSHOT* pB = (i + 1 < Snaps.size() && fRenderTime > A.fTime) ? &Snaps[i + 1] : nullptr;
+	const f32_t t = pB ? static_cast<f32_t>((fRenderTime - A.fTime) / (pB->fTime - A.fTime)) : 0.f;
+	const f32_t fElapsed = static_cast<f32_t>(min(max(fRenderTime - A.fTime, 0.0), 0.25));
+
+	/* 목록 = A의 몬스터 (A에 없는 번호는 그 시점에 이미 사라진 것) */
+	for (const NET_MONSTER& M : A.Monsters)
+	{
+		MONSTER_POSE Pose;
+		Pose.iID = M.iID;
+		Pose.vPos = float3_t(M.fX, M.fY, M.fZ);
+		Pose.fDir = M.iDir < 0 ? -1.f : 1.f;
+		Pose.strClip = Read_Name(M.szClip, sizeof(M.szClip));
+		Pose.fClipTime = M.fClipTime + fElapsed;
+		Pose.iHP = M.iHP;
+		Pose.fFreeze = M.fFreeze;
+		Pose.fBlackout = max(0.f, M.fBlackout - fElapsed);
+		Pose.strFreezeEffect = Read_Name(M.szFreezeEffect, sizeof(M.szFreezeEffect));
+		Pose.isHittable = (M.iFlags & MONSTER_FLAG_HITTABLE) != 0;
+
+		if (pB)
+		{
+			auto iter = find_if(pB->Monsters.begin(), pB->Monsters.end(), [&M](const NET_MONSTER& N) { return N.iID == M.iID; });
+			if (iter != pB->Monsters.end())
+			{
+				XMStoreFloat3(&Pose.vPos, XMVectorLerp(XMLoadFloat3(&Pose.vPos), XMVectorSet(iter->fX, iter->fY, iter->fZ, 0.f), t));
+				/* 같은 클립이면 B의 시간을 넘지 않게 (히트스톱·빙결로 멈춘 경우) */
+				if (0 == strncmp(iter->szClip, M.szClip, MONSTER_CLIP_LEN) && iter->fClipTime >= M.fClipTime)
+					Pose.fClipTime = min(Pose.fClipTime, iter->fClipTime);
+			}
+		}
+		Out.push_back(std::move(Pose));
+	}
+	return true;
+}
+
+void CNetSync::Send_Hit(uint8_t iLevel, uint8_t iMonsterID, uint8_t iHit, bool_t isProjectile, f32_t fDir, const string& strAction)
+{
+	if (!Is_Online())
+		return;
+
+	auto Hit = Make_Packet<PKT_HIT>(PACKET_TYPE::HIT);
+	Hit.iLevel = iLevel;
+	Hit.iMonsterID = iMonsterID;
+	Hit.iHit = iHit;
+	Hit.iFlags = isProjectile ? HIT_FLAG_PROJECTILE : 0;
+	Hit.iDir = fDir < 0.f ? -1 : 1;
+	Copy_Name(Hit.szAction, sizeof(Hit.szAction), strAction.c_str());
+
+	if (CGameInstance::Get().Net_Send(&Hit, sizeof(Hit)))
+		++m_iNumSent;
+}
+
+void CNetSync::On_Hit(const PKT_HIT& Hit)
+{
+	/* 방장이 아니어도 일단 받아 둔다 (레벨이 방장일 때만 꺼내 쓰고, 아니면 다음 레벨 시작 때 비워짐). 너무 쌓이지 않게 제한 */
+	if (m_PendingHits.size() >= 256)
+		return;
+
+	NET_HIT Net;
+	Net.iSenderID = Hit.Relay.iSenderID;
+	Net.iLevel = Hit.iLevel;
+	Net.iMonsterID = Hit.iMonsterID;
+	Net.iHit = Hit.iHit;
+	Net.isProjectile = (Hit.iFlags & HIT_FLAG_PROJECTILE) != 0;
+	Net.fDir = Hit.iDir < 0 ? -1.f : 1.f;
+	Net.strAction = Read_Name(Hit.szAction, sizeof(Hit.szAction));
+	m_PendingHits.push_back(std::move(Net));
+}
+
+void CNetSync::Pop_Hits(uint8_t iLevel, vector<NET_HIT>& Out)
+{
+	for (auto& Hit : m_PendingHits)
+		if (Hit.iLevel == iLevel)
+			Out.push_back(std::move(Hit));
+	m_PendingHits.clear();
+}
+
 void CNetSync::Send_LocalState(uint8_t iLevel, const float3_t& vPos, f32_t fDir, const string& strClip, f32_t fClipTime)
 {
 	/* 받을 사람이 없으면 보내지 않는다 (누가 들어오면 JOIN을 받은 다음 프레임부터 보냄) */
@@ -272,6 +478,7 @@ void CNetSync::Send_LocalState(uint8_t iLevel, const float3_t& vPos, f32_t fDir,
 	State.fY = vPos.y;
 	State.fZ = vPos.z;
 	State.fClipTime = fClipTime;
+	State.iLevelTimeMs = static_cast<uint32_t>((fNow - m_fLevelEnterTime) * 1000.0);
 	Copy_Name(State.szClip, sizeof(State.szClip), strClip.c_str());
 
 	if (CGameInstance::Get().Net_Send(&State, sizeof(State)))
@@ -380,7 +587,7 @@ void CNetSync::Render_ImGui()
 		for (auto& Member : m_Members)
 		{
 			const char* pLevel = Member.iLevel == 0xFF ? "?" : Get_LevelName(static_cast<LEVEL>(Member.iLevel));
-			ImGui::Text("   #%u %s  [%s]  받음 %u, 쌓인 스냅숏 %zu", Member.iID, Member.strJob.c_str(), pLevel, Member.iNumStates, Member.Snapshots.size());
+			ImGui::Text("   #%u %s  [%s]  받음 %u, 쌓인 스냅숏 %zu, 몬스터 상태 %u", Member.iID, Member.strJob.c_str(), pLevel, Member.iNumStates, Member.Snapshots.size(), Member.iNumMonsterStates);
 		}
 	}
 	else

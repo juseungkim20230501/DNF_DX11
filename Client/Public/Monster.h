@@ -79,6 +79,26 @@ public:
 
 	static constexpr f32_t DEATH_FADE_TIME = { 0.8f };	/* 죽고 누운 뒤 사라지는 시간 */
 
+	/* ---- 네트워크 ----
+	   방장 클라: 지금처럼 AI·피격을 계산하고 레벨이 상태를 보낸다.
+	   나머지 클라: 꼭두각시(puppet) = AI·피격 반응을 돌리지 않고, 레벨이 받은 위치·애니메이션·HP·빙결을 넣는다 */
+	void Set_NetID(uint8_t iID) { m_iNetID = iID; }
+	uint8_t Get_NetID() const { return m_iNetID; }
+	void Set_Puppet(bool_t isPuppet);			/* 방장이 바뀌면 레벨이 부른다 */
+	bool_t Is_Puppet() const { return m_isPuppet; }
+	void Apply_NetPose(const float3_t& vPos, f32_t fDir, const string& strClip, f32_t fClipTime, bool_t isHittable);
+	void Update_Puppet(f32_t fTimeDelta);		/* 레벨이 포즈를 넣은 뒤: 이펙트 진행, 클립으로 공격 동작 추정(이펙트·플레이어 피격 판정용) */
+	bool_t Is_NetSeen() const { return m_isNetSeen; }
+	void Set_SkipBurst() { m_isSkipBurst = true; }	/* 사라질 때 파편 없이 (늦게 들어와서 이미 죽어 있던 몬스터) */
+	bool_t Is_SkipBurst() const { return m_isSkipBurst; }
+	virtual bool_t Is_Hittable() const override { return m_isPuppet ? (m_isNetHittable && Is_Alive()) : __super::Is_Hittable(); }
+
+	/* 피격 반응 예측 (꼭두각시 전용): 내가 때린 순간 방장 결과를 기다리지 않고 내 화면에서 반응을 바로 돌린다.
+	   예측 중에는 방장 상태(위치·클립·HP·빙결)를 무시하고, 내 반응이 끝나고 방장 쪽 반응도 끝나면 다시 방장 상태로 부드럽게 돌아간다 */
+	void Predict_Hit(const HIT_REACTION& tReaction);
+	bool_t Is_Predicting() const { return m_isPredicting; }
+	bool_t Is_FreezeGrace() const { return m_fFreezeGrace > 0.f; }
+
 private:
 	STATE m_eState = { STATE::IDLE };
 
@@ -98,6 +118,28 @@ private:
 	f32_t m_fCooldown = {};			/* 다음 공격 가능까지 */
 	mt19937 m_Random;
 	static inline bool_t s_isAIEnabled = { true };	/* 디버그: 끄면 모두 제자리 (콤보 연습용) */
+
+	/* 네트워크 */
+	uint8_t m_iNetID = {};
+	bool_t m_isPuppet = { false };
+	bool_t m_isNetSeen = { false };			/* 방장 상태에서 한 번이라도 받았나 */
+	bool_t m_isNetHittable = { true };
+	bool_t m_isSkipBurst = { false };
+
+	/* 예측 */
+	bool_t m_isPredicting = { false };
+	f32_t m_fPredictTime = {};				/* 예측 시작부터 */
+	f32_t m_fPredictWait = {};				/* 내 반응이 끝난 뒤 방장 쪽 반응이 끝나길 기다린 시간 */
+	string m_strNetClip;					/* 방장이 보낸 지금 클립 (예측 중에도 기록) */
+	bool_t m_isBlendPending = { false };	/* 예측이 끝남 → 다음 방장 위치를 받으면 차이를 계산 */
+	float3_t m_vBlendFrom = {};				/* 예측이 끝난 위치 */
+	float3_t m_vBlendOffset = {};			/* 예측 위치 - 방장 위치 (줄어들며 0이 됨) */
+	f32_t m_fBlendTime = {};
+	f32_t m_fFreezeGrace = {};				/* 예측이 끝난 직후 방장의 남은 빙결로 다시 얼지 않게 */
+	static constexpr f32_t PREDICT_MIN_TIME = { 0.3f };		/* 방장 결과가 도착할 시간 (왕복 + 보간 지연)보다 길게 */
+	static constexpr f32_t PREDICT_MAX_WAIT = { 0.6f };		/* 방장 쪽 반응이 안 끝나도 이만큼 기다리면 돌아감 */
+	static constexpr f32_t PREDICT_BLEND_TIME = { 0.2f };
+	static bool_t Is_ReactionClip(const string& strClip);
 
 private:
 	virtual void On_HitReactionStart() override;

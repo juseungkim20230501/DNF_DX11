@@ -119,6 +119,14 @@ public:
 	const vector<BUFF>& Get_Buffs() const { return m_Buffs; }
 
 	bool_t Is_Frozen() const { return m_fFreezeTime > 0.f; }
+	f32_t Get_FreezeTime() const { return m_fFreezeTime; }
+	f32_t Get_BlackoutTime() const { return m_fBlackoutTime; }
+	const string& Get_FreezeEffect() const { return m_strFreezeEffect; }
+
+	/* 네트워크 꼭두각시 전용: 방장이 계산한 HP·빙결·검은 실루엣을 그대로 넣는다.
+	   빙결이 새로 생기면 얼음이 나타나고, 빙결이 0이 되면 깨지는 이펙트를 남긴다 (방장 화면과 같은 연출) */
+	void Apply_NetStatus(int32_t iHP, f32_t fFreeze, f32_t fBlackout, const struct tagEffectDesc* pBack, const struct tagEffectDesc* pFront,
+		const struct tagEffectDesc* pBreak, const string& strFreezeEffect);
 	bool_t Is_SuperArmor() const { return m_isSuperArmor || (m_pAction && m_pAction->isSuperArmor); }
 	/* 항상 슈퍼아머 (동작과 무관) */
 	bool_t Is_AlwaysSuperArmor() const { return m_isSuperArmor; }
@@ -188,6 +196,7 @@ protected:
 	const EFFECT_DESC* m_pFreezeBack = { nullptr };
 	const EFFECT_DESC* m_pFreezeFront = { nullptr };
 	const EFFECT_DESC* m_pFreezeBreak = { nullptr };
+	string m_strFreezeEffect;
 	f32_t m_fBlackoutTime = {};			/* 남은 검은 실루엣 시간 */
 	f32_t m_fFreezeFrontDelay = {};		/* 앞판이 나타나기 시작하는 시각 (빙결 후) */
 	static constexpr f32_t FREEZE_FRONT_FADE_TIME = { 0.4f };
