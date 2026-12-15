@@ -27,10 +27,9 @@ x86/
 [Aa][Rr][Mm]/
 [Aa][Rr][Mm]64/
 bld/
-# 빌드 산출물(Bin)은 무시하되 셰이더 소스와 실행 리소스(아틀라스·데이터 JSON)는 저장소에 포함
+# 빌드 산출물(Bin)은 무시하되 셰이더 소스만 저장소에 포함. 실행 리소스(Client/Bin/Resources)는 올리지 않음
 **/[Bb]in/*
 !Client/Bin/ShaderFiles/
-!Client/Bin/Resources/
 [Oo]bj/
 [Oo]ut/
 [Ll]og/
