@@ -124,7 +124,7 @@
       <Filter>02. Utility\02. GameObject\Camera</Filter>
     </ClInclude>
     <ClInclude Include="..\Public\Camera2D.h">
-      <Filter>02. Utility\06. Math</Filter>
+      <Filter>02. Utility\02. GameObject\Camera</Filter>
     </ClInclude>
     <ClInclude Include="..\Public\Component.h">
       <Filter>02. Utility\04. Component</Filter>

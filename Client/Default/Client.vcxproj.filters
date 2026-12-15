@@ -31,6 +31,12 @@
     <Filter Include="02. GameObjects\Actor">
       <UniqueIdentifier>{c8eeca97-9b50-4e6b-9270-d1ea487d0bbe}</UniqueIdentifier>
     </Filter>
+    <Filter Include="02. GameObjects\Actor\Action">
+      <UniqueIdentifier>{50656952-9ec9-4284-be6b-a762b37de047}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="02. GameObjects\Actor\Effect">
+      <UniqueIdentifier>{4f82767d-0df2-4f16-9d4b-fcc71ab85de0}</UniqueIdentifier>
+    </Filter>
     <Filter Include="02. GameObjects\Actor\HitReaction">
       <UniqueIdentifier>{bae1ad57-4a07-474d-90aa-664468302bcd}</UniqueIdentifier>
     </Filter>
@@ -49,9 +55,6 @@
     <Filter Include="02. GameObjects\Player">
       <UniqueIdentifier>{7837b311-8dd9-4a6b-8cfe-2785ead8aab3}</UniqueIdentifier>
     </Filter>
-    <Filter Include="02. GameObjects\Player\Action">
-      <UniqueIdentifier>{053f0ca1-e718-472d-b059-9503bfd0749b}</UniqueIdentifier>
-    </Filter>
     <Filter Include="02. GameObjects\Player\Input">
       <UniqueIdentifier>{f76466ca-dacb-4b2e-af41-bc8503895cff}</UniqueIdentifier>
     </Filter>
@@ -64,8 +67,8 @@
     <Filter Include="02. GameObjects\Player\QuickSlot">
       <UniqueIdentifier>{83f470b3-f2f2-4e41-9c86-8d690b9e8d07}</UniqueIdentifier>
     </Filter>
-    <Filter Include="02. GameObjects\UI">
-      <UniqueIdentifier>{e3cdca48-1ca5-42f8-8f40-a831eebc63ab}</UniqueIdentifier>
+    <Filter Include="03. UIObjects">
+      <UniqueIdentifier>{31975edb-e4c6-43d4-bd09-7252115cf35a}</UniqueIdentifier>
     </Filter>
     <Filter Include="96. ThirdPartyLib">
       <UniqueIdentifier>{881bc09a-1ba0-4ace-a0b4-990735574f65}</UniqueIdentifier>
@@ -85,13 +88,13 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\Public\ActionTable.h">
-      <Filter>02. GameObjects\Player\Action</Filter>
+      <Filter>02. GameObjects\Actor\Action</Filter>
     </ClInclude>
     <ClInclude Include="..\Public\EffectPlayer.h">
-      <Filter>02. GameObjects\Effect</Filter>
+      <Filter>02. GameObjects\Actor\Effect</Filter>
     </ClInclude>
     <ClInclude Include="..\Public\EffectTable.h">
-      <Filter>02. GameObjects\Effect</Filter>
+      <Filter>02. GameObjects\Actor\Effect</Filter>
     </ClInclude>
     <ClInclude Include="..\Public\Actor.h">
       <Filter>02. GameObjects\Actor</Filter>
@@ -124,19 +127,19 @@
       <Filter>02. GameObjects\Effect</Filter>
     </ClInclude>
     <ClInclude Include="..\Public\DungeonSelect.h">
-      <Filter>02. GameObjects\UI</Filter>
+      <Filter>03. UIObjects</Filter>
     </ClInclude>
     <ClInclude Include="..\Public\PartyUI.h">
-      <Filter>02. GameObjects\UI</Filter>
+      <Filter>03. UIObjects</Filter>
     </ClInclude>
     <ClInclude Include="..\Public\Hud.h">
-      <Filter>02. GameObjects\UI</Filter>
+      <Filter>03. UIObjects</Filter>
     </ClInclude>
     <ClInclude Include="..\Public\MonsterHud.h">
-      <Filter>02. GameObjects\UI</Filter>
+      <Filter>03. UIObjects</Filter>
     </ClInclude>
     <ClInclude Include="..\Public\DungeonResult.h">
-      <Filter>02. GameObjects\UI</Filter>
+      <Filter>03. UIObjects</Filter>
     </ClInclude>
     <ClInclude Include="..\Public\Client_Defines.h">
       <Filter>99. Defines</Filter>
@@ -219,13 +222,13 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\Private\ActionTable.cpp">
-      <Filter>02. GameObjects\Player\Action</Filter>
+      <Filter>02. GameObjects\Actor\Action</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\EffectPlayer.cpp">
-      <Filter>02. GameObjects\Effect</Filter>
+      <Filter>02. GameObjects\Actor\Effect</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\EffectTable.cpp">
-      <Filter>02. GameObjects\Effect</Filter>
+      <Filter>02. GameObjects\Actor\Effect</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\Actor.cpp">
       <Filter>02. GameObjects\Actor</Filter>
@@ -258,19 +261,19 @@
       <Filter>02. GameObjects\Effect</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\DungeonSelect.cpp">
-      <Filter>02. GameObjects\UI</Filter>
+      <Filter>03. UIObjects</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\PartyUI.cpp">
-      <Filter>02. GameObjects\UI</Filter>
+      <Filter>03. UIObjects</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\Hud.cpp">
-      <Filter>02. GameObjects\UI</Filter>
+      <Filter>03. UIObjects</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\MonsterHud.cpp">
-      <Filter>02. GameObjects\UI</Filter>
+      <Filter>03. UIObjects</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\DungeonResult.cpp">
-      <Filter>02. GameObjects\UI</Filter>
+      <Filter>03. UIObjects</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\FieldData.cpp">
       <Filter>01. Levels\Field</Filter>
