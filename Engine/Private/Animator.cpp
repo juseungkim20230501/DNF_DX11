@@ -1,10 +1,6 @@
 #include "Animator.h"
 
-#undef new
-#include "nlohmann/json.hpp"
-#ifdef _DEBUG
-#define new DBG_NEW
-#endif
+#include "JsonUtil.h"
 
 f32_t CAnimator::tagAnimClip::Get_FrameTime(uint32_t iLocal) const
 {
@@ -42,12 +38,8 @@ HRESULT CAnimator::Initialize_Prototype(const tchar_t* pAnimFilePath)
 {
 	m_strFilePath = pAnimFilePath;
 
-	ifstream File(pAnimFilePath);
-	if (!File.is_open())
-		return E_FAIL;
-
-	nlohmann::json Json = nlohmann::json::parse(File, nullptr, false);
-	if (Json.is_discarded())
+	json_t Json;
+	if (!Json_Load(pAnimFilePath, Json, false))
 		return E_FAIL;
 
 	m_vPivot = float2_t(Json["pivot"]["x"].get<f32_t>(), Json["pivot"]["y"].get<f32_t>());
@@ -174,7 +166,7 @@ void CAnimator::Step(int32_t iDelta)
 
 HRESULT CAnimator::Save() const
 {
-	nlohmann::json Json;
+	json_t Json;
 	Json["pivot"] = { { "x", m_vPivot.x }, { "y", m_vPivot.y } };
 
 	for (auto& [strName, Clip] : m_Clips)
@@ -186,13 +178,7 @@ HRESULT CAnimator::Save() const
 			Json["anims"][strName]["hold"][to_string(iFrame)] = fHold;
 	}
 
-	ofstream File(m_strFilePath);
-	if (!File.is_open())
-		return E_FAIL;
-
-	File << Json.dump(1);
-
-	return S_OK;
+	return Json_Save(m_strFilePath, Json, 1);
 }
 
 CAnimator::ANIM_CLIP* CAnimator::Find_Clip(const string& strClipName)

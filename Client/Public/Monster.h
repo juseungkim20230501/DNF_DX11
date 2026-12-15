@@ -2,7 +2,6 @@
 
 #include "Actor.h"
 #include "ActionTable.h"
-#include <random>
 
 NS_BEGIN(Client)
 
@@ -120,7 +119,6 @@ private:
 	f32_t m_fThinkTime = {};		/* IDLE: 다음 생각까지 */
 	f32_t m_fWalkTime = {};			/* WALK: 다시 생각하기까지 */
 	f32_t m_fCooldown = {};			/* 다음 공격 가능까지 */
-	mt19937 m_Random;
 	static inline bool_t s_isAIEnabled = { true };	/* 디버그: 끄면 모두 제자리 (콤보 연습용) */
 
 	/* 네트워크 */
@@ -162,7 +160,6 @@ private:
 	bool_t Is_InAttackRange(const CActor& Target) const;
 	bool_t Is_InAttackRange(const CActor& Target, const MONSTER_DATA::MONSTER_ATTACK& Attack) const;
 	void Face(const CActor& Target);
-	f32_t Random(const f32_t (&Range)[2]);
 	HRESULT Load_Data();
 
 private:

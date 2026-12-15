@@ -2,13 +2,8 @@
 
 #include "GameInstance.h"
 
-#include <fstream>
 
-#undef new
-#include "nlohmann/json.hpp"
-#ifdef _DEBUG
-#define new DBG_NEW
-#endif
+#include "JsonUtil.h"
 
 static const char* const STYLE_NAMES[ETOUI(CDamageFont::STYLE::END)] = { "monster", "player" };
 
@@ -44,12 +39,8 @@ HRESULT CDamageFont::Initialize(void* pArg)
 
 HRESULT CDamageFont::Load_Settings(const tchar_t* pFilePath)
 {
-	ifstream File(pFilePath);
-	if (!File.is_open())
-		return E_FAIL;
-
-	nlohmann::json Json = nlohmann::json::parse(File, nullptr, false);
-	if (Json.is_discarded() || !Json.is_object())
+	json_t Json;
+	if (!Json_Load(pFilePath, Json, true))
 		return E_FAIL;
 
 	if (Json.contains("styles") && Json["styles"].is_object())
@@ -63,10 +54,11 @@ HRESULT CDamageFont::Load_Settings(const tchar_t* pFilePath)
 	m_tSettings.fRise = Json.value("rise", m_tSettings.fRise);
 	m_tSettings.fPopScale = Json.value("pop_scale", m_tSettings.fPopScale);
 	m_tSettings.fPopTime = Json.value("pop_time", m_tSettings.fPopTime);
-	if (Json.contains("jitter") && Json["jitter"].is_array() && Json["jitter"].size() >= 2)
+	f32_t fJitter[2] = { m_tSettings.fJitterX, m_tSettings.fJitterZ };
+	if (Json_ReadRange(Json, "jitter", fJitter))
 	{
-		m_tSettings.fJitterX = max(0.f, Json["jitter"][0].get<f32_t>());
-		m_tSettings.fJitterZ = max(0.f, Json["jitter"][1].get<f32_t>());
+		m_tSettings.fJitterX = max(0.f, fJitter[0]);
+		m_tSettings.fJitterZ = max(0.f, fJitter[1]);
 	}
 
 	return S_OK;
@@ -78,11 +70,10 @@ void CDamageFont::Add(const float3_t& vHeadPos, int32_t iValue, STYLE eStyle, co
 		return;
 
 	/* 숫자마다 따로 뜬다 (겹쳐도 됨). 같은 자리에만 뜨지 않게 좌우·위로 조금씩 랜덤 */
-	uniform_real_distribution<f32_t> RandX(-m_tSettings.fJitterX, m_tSettings.fJitterX);
-	uniform_real_distribution<f32_t> RandZ(0.f, m_tSettings.fJitterZ);
+	CGameInstance& GameInstance = CGameInstance::Get();
 	float3_t vPos = vHeadPos;
-	vPos.x += roundf(RandX(m_Random));
-	const f32_t fBaseHeight = roundf(RandZ(m_Random));
+	vPos.x += roundf(GameInstance.Random(-m_tSettings.fJitterX, m_tSettings.fJitterX));
+	const f32_t fBaseHeight = roundf(GameInstance.Random(0.f, m_tSettings.fJitterZ));
 
 	m_Texts.push_back({ vPos, iValue, eStyle, 0.f, pTarget, fBaseHeight });
 }

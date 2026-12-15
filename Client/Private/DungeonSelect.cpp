@@ -56,7 +56,6 @@ HRESULT CDungeonSelect::Initialize(void* pArg)
 		return E_FAIL;
 
 	/* 지도·아이콘 시트는 dungeons.json이 정한다 (로더가 같은 목록으로 프로토타입을 만들어 둠) */
-	auto To_Wide = [](const string& str) { return wstring_t(str.begin(), str.end()); };
 	if (FAILED(__super::Add_Component(iStatic, TEXT("Prototype_Component_SpriteSheet_UI_") + To_Wide(m_List.strMap), TEXT("Com_Sprite_Map"), m_pMapCom)))
 		return E_FAIL;
 

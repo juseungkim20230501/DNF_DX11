@@ -1,13 +1,8 @@
 #include "FieldData.h"
 
-#include <fstream>
 #include <filesystem>
 
-#undef new
-#include "nlohmann/json.hpp"
-#ifdef _DEBUG
-#define new DBG_NEW
-#endif
+#include "JsonUtil.h"
 
 const char* Client::Get_LevelName(LEVEL eLevel)
 {
@@ -80,17 +75,13 @@ static string Get_FieldPath(LEVEL eLevel)
 
 HRESULT Client::Load_DungeonList(DUNGEON_LIST& Out)
 {
-	ifstream File("../Resources/Data/dungeons.json");
-	if (!File.is_open())
-		return E_FAIL;
-
-	nlohmann::json Json = nlohmann::json::parse(File, nullptr, false);
-	if (Json.is_discarded())
+	json_t Json;
+	if (!Json_Load("../Resources/Data/dungeons.json", Json, false))
 		return E_FAIL;
 
 	Out = DUNGEON_LIST{};
 	Out.strMap = Json.value("map", string());
-	for (auto& Item : Json.value("dungeons", nlohmann::json::array()))
+	for (auto& Item : Json.value("dungeons", json_t::array()))
 		Out.Dungeons.push_back(DUNGEON_ENTRY{ Item.value("name", string()), Item.value("level", string()), Item.value("icon", string()) });
 
 	return S_OK;
@@ -98,12 +89,8 @@ HRESULT Client::Load_DungeonList(DUNGEON_LIST& Out)
 
 HRESULT Client::Load_FieldData(LEVEL eLevel, FIELD_DATA& Out)
 {
-	ifstream File(Get_FieldPath(eLevel));
-	if (!File.is_open())
-		return E_FAIL;
-
-	nlohmann::json Json = nlohmann::json::parse(File, nullptr, false);
-	if (Json.is_discarded())
+	json_t Json;
+	if (!Json_Load(Get_FieldPath(eLevel), Json, false))
 		return E_FAIL;
 
 	Out = FIELD_DATA{};
@@ -115,10 +102,11 @@ HRESULT Client::Load_FieldData(LEVEL eLevel, FIELD_DATA& Out)
 		{
 			MAP_LAYER Layer{};
 			Layer.strSheet = Item.value("sheet", string());
-			if (Item.contains("pos"))
+			f32_t fPos[2] = { Layer.fX, Layer.fY };
+			if (Json_ReadRange(Item, "pos", fPos))
 			{
-				Layer.fX = Item["pos"][0];
-				Layer.fY = Item["pos"][1];
+				Layer.fX = fPos[0];
+				Layer.fY = fPos[1];
 			}
 			Layer.fStep = Item.value("step", 0.f);
 			Layer.iCount = Item.value("count", 0u);
@@ -131,11 +119,7 @@ HRESULT Client::Load_FieldData(LEVEL eLevel, FIELD_DATA& Out)
 			Out.Layers.push_back(Layer);
 		}
 	}
-	if (Json.contains("floor") && 4 == Json["floor"].size())
-	{
-		for (uint32_t i = 0; i < 4; ++i)
-			Out.fFloor[i] = Json["floor"][i];
-	}
+	Json_ReadArray(Json, "floor", Out.fFloor, 4);
 	Out.isSkillEnabled = Json.value("skills", false);
 	const string strInstance = Json.value("instance", string("shared"));
 	Out.eInstance = ("private" == strInstance) ? NET_INSTANCE::PRIVATE : ("party" == strInstance) ? NET_INSTANCE::PARTY : NET_INSTANCE::SHARED;
@@ -146,10 +130,11 @@ HRESULT Client::Load_FieldData(LEVEL eLevel, FIELD_DATA& Out)
 		{
 			MAP_OBJECT Object{};
 			Object.strSheet = Item.value("sheet", string());
-			if (Item.contains("pos"))
+			f32_t fPos[2] = { Object.fX, Object.fY };
+			if (Json_ReadRange(Item, "pos", fPos))
 			{
-				Object.fX = Item["pos"][0];
-				Object.fY = Item["pos"][1];
+				Object.fX = fPos[0];
+				Object.fY = fPos[1];
 			}
 			Object.iFrame = Item.value("frame", 0);
 			if (Item.contains("anim"))
@@ -213,22 +198,16 @@ HRESULT Client::Load_FieldData(LEVEL eLevel, FIELD_DATA& Out)
 HRESULT Client::Save_FieldMap(LEVEL eLevel, const FIELD_DATA& Data)
 {
 	/* 다른 키(포탈·몬스터 등)는 손으로 쓴 그대로 남기려고 파일을 다시 읽어서 두 키만 바꾼다 */
-	nlohmann::ordered_json Json;
-	{
-		ifstream File(Get_FieldPath(eLevel));
-		if (!File.is_open())
-			return E_FAIL;
-		Json = nlohmann::ordered_json::parse(File, nullptr, false);
-		if (Json.is_discarded())
-			return E_FAIL;
-	}
+	ordered_json_t Json;
+	if (!Json_Load(Get_FieldPath(eLevel), Json, false))
+		return E_FAIL;
 
 	Json["width"] = Data.fWidth;
 
-	nlohmann::ordered_json Layers = nlohmann::ordered_json::array();
+	ordered_json_t Layers = ordered_json_t::array();
 	for (auto& Layer : Data.Layers)
 	{
-		nlohmann::ordered_json Item;
+		ordered_json_t Item;
 		Item["sheet"] = Layer.strSheet;
 		Item["pos"] = { Layer.fX, Layer.fY };
 		if (Layer.fStep > 0.f)
@@ -246,10 +225,10 @@ HRESULT Client::Save_FieldMap(LEVEL eLevel, const FIELD_DATA& Data)
 	Json["layers"] = Layers;
 
 	static const char* const pLayerNames[] = { "back", "sort", "front" };
-	nlohmann::ordered_json Objects = nlohmann::ordered_json::array();
+	ordered_json_t Objects = ordered_json_t::array();
 	for (auto& Object : Data.Objects)
 	{
-		nlohmann::ordered_json Item;
+		ordered_json_t Item;
 		Item["sheet"] = Object.strSheet;
 		Item["pos"] = { roundf(Object.fX), roundf(Object.fY) };
 		if (0 != Object.iFrame)
@@ -269,10 +248,5 @@ HRESULT Client::Save_FieldMap(LEVEL eLevel, const FIELD_DATA& Data)
 	}
 	Json["objects"] = Objects;
 
-	ofstream File(Get_FieldPath(eLevel));
-	if (!File.is_open())
-		return E_FAIL;
-	File << Json.dump(2);
-
-	return S_OK;
+	return Json_Save(Get_FieldPath(eLevel), Json, 2);
 }

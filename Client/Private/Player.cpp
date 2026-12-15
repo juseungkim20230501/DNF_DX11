@@ -38,7 +38,7 @@ HRESULT CPlayer::Initialize(void* pArg)
 
 	/* 동작 표: Resources/Data/<직업>_actions.json */
 	const string strJob = Get_JobName();
-	const wstring_t strActionPath = TEXT("../Resources/Data/") + wstring_t(strJob.begin(), strJob.end()) + TEXT("_actions.json");
+	const wstring_t strActionPath = TEXT("../Resources/Data/") + To_Wide(strJob) + TEXT("_actions.json");
 	if (FAILED(m_ActionTable.Load(strActionPath.c_str())))
 	{
 		MSG_BOX("Failed to Load : <job>_actions.json");

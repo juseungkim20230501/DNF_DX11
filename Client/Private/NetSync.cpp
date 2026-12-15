@@ -2,34 +2,30 @@
 #include "GameInstance.h"
 #include "FieldData.h"
 
-#include <fstream>
 #include <cstdarg>
 #include <shellapi.h>		/* CommandLineToArgvW (실행 인자 -name) */
 #pragma comment(lib, "Shell32.lib")
 
-#undef new
-#include "nlohmann/json.hpp"
+#include "JsonUtil.h"
+
 #ifdef USE_IMGUI
+#undef new
 #include "imgui.h"
-#endif
 #ifdef _DEBUG
 #define new DBG_NEW
+#endif
 #endif
 
 void CNetSync::Initialize()
 {
 	/* {"auto_connect": true, "ip": "127.0.0.1", "port": 7777}. 파일이 없으면 기본값 */
-	ifstream File("../Resources/Data/net.json");
-	if (File.is_open())
+	json_t Json;
+	if (Json_Load(TEXT("../Resources/Data/net.json"), Json))
 	{
-		nlohmann::json Json = nlohmann::json::parse(File, nullptr, false);
-		if (!Json.is_discarded())
-		{
-			m_isAutoConnect = Json.value("auto_connect", m_isAutoConnect);
-			m_strIP = Json.value("ip", m_strIP);
-			m_iPort = Json.value("port", m_iPort);
-			m_strName = Json.value("name", m_strName);
-		}
+		m_isAutoConnect = Json.value("auto_connect", m_isAutoConnect);
+		m_strIP = Json.value("ip", m_strIP);
+		m_iPort = Json.value("port", m_iPort);
+		m_strName = Json.value("name", m_strName);
 	}
 
 	/* 실행 인자 -name <이름> 이 있으면 그걸 쓴다 (같은 PC에서 창 여러 개를 띄워 테스트할 때 이름을 다르게) */
@@ -40,10 +36,7 @@ void CNetSync::Initialize()
 		{
 			if (0 != lstrcmpiW(pArgv[i], L"-name"))
 				continue;
-			const int iBytes = WideCharToMultiByte(CP_UTF8, 0, pArgv[i + 1], -1, nullptr, 0, nullptr, nullptr);
-			string strName(max(iBytes - 1, 0), '\0');
-			WideCharToMultiByte(CP_UTF8, 0, pArgv[i + 1], -1, strName.data(), iBytes, nullptr, nullptr);
-			m_strName = strName;
+			m_strName = To_UTF8(pArgv[i + 1]);
 		}
 		LocalFree(pArgv);
 	}

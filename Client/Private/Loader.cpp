@@ -154,7 +154,7 @@ HRESULT CLoader::Ready_For_Static()
         if (strName.empty() || !LoadedSheets.insert(strName).second)
             continue;
 
-        const wstring_t strWide(strName.begin(), strName.end());
+        const wstring_t strWide = To_Wide(strName);
         const wstring_t strPrototypeTag = TEXT("Prototype_Component_SpriteSheet_UI_") + strWide;
 
         const wstring_t strPath = TEXT("../Resources/Sprites/ui/") + strWide;
@@ -219,7 +219,7 @@ HRESULT CLoader::Ready_For_Field(LEVEL eLevel)
     /* For. Prototype_Component_SpriteSheet_Map_<시트>: Resources/Sprites/maps/<시트>.png/.json (레벨 데이터 "layers"에 나온 것만) */
     for (const string& strSheet : Data.Get_SheetNames())
     {
-        const wstring_t strSheetW(strSheet.begin(), strSheet.end());
+        const wstring_t strSheetW = To_Wide(strSheet);
         const wstring_t strPath = TEXT("../Resources/Sprites/maps/") + strSheetW;
         if (FAILED(CGameInstance::Get().Add_Prototype(iLevel, TEXT("Prototype_Component_SpriteSheet_Map_") + strSheetW,
             CSpriteSheet::Create(m_pDevice, m_pContext, (strPath + TEXT(".png")).c_str(), (strPath + TEXT(".json")).c_str()))))
@@ -237,7 +237,7 @@ HRESULT CLoader::Ready_For_Field(LEVEL eLevel)
     {
         const string strPieces = CMonster::Read_DeathPieces(strName);
         if (!strPieces.empty())
-            CommonSheets.insert(wstring_t(strPieces.begin(), strPieces.end()));
+            CommonSheets.insert(To_Wide(strPieces));
     }
 
     for (const wstring_t& strName : CommonSheets)
@@ -252,7 +252,7 @@ HRESULT CLoader::Ready_For_Field(LEVEL eLevel)
        몬스터 종류 = Resources/Sprites/<이름>/ 폴더. CMonster가 같은 규칙으로 프로토타입 이름을 만든다 */
     for (const string& strName : Data.Get_MonsterNames())
     {
-        const wstring_t strNameW(strName.begin(), strName.end());
+        const wstring_t strNameW = To_Wide(strName);
         const wstring_t strDir = TEXT("../Resources/Sprites/") + strNameW + TEXT("/");
         if (FAILED(CGameInstance::Get().Add_Prototype(iLevel, TEXT("Prototype_Component_SpriteSheet_Monster_") + strNameW,
             CSpriteSheet::Create(m_pDevice, m_pContext, (strDir + TEXT("body.png")).c_str(), (strDir + TEXT("body.json")).c_str()))))

@@ -406,7 +406,7 @@ bool_t CActor::Pop_CameraShake(f32_t& fStrength, f32_t& fTime)
 
 void CActor::Load_Effects(const string& strName)
 {
-	const wstring_t strNameW(strName.begin(), strName.end());
+	const wstring_t strNameW = To_Wide(strName);
 	const wstring_t strPath = TEXT("../Resources/Data/") + strNameW + TEXT("_effects.json");
 	if (FAILED(m_EffectTable.Load(m_pDevice, m_pContext, strPath.c_str(), TEXT("../Resources/Sprites/") + strNameW + TEXT("/"))))
 		m_EffectTable.Get_Effects().clear();

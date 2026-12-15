@@ -56,7 +56,7 @@ const EFFECT_DESC* CHitEffect::Pick(const string& strName)
 	if (Variants.empty())
 		return nullptr;
 
-	return Variants[uniform_int_distribution<size_t>(0, Variants.size() - 1)(m_Random)];
+	return Variants[CGameInstance::Get().Random_Int(0, static_cast<int32_t>(Variants.size()) - 1)];
 }
 
 void CHitEffect::Add(const BOX3& HitBox, f32_t fDir, const vector<string>& FxNames)
@@ -69,11 +69,11 @@ void CHitEffect::Add(const BOX3& HitBox, f32_t fDir, const vector<string>& FxNam
 		return;
 
 	/* 이펙트끼리는 같은 자리 (베기 자국 위에 불꽃), 맞을 때마다 자리는 조금씩 다르게 */
-	uniform_real_distribution<f32_t> RandX(-JITTER_X, JITTER_X), RandZ(-JITTER_Z, JITTER_Z);
+	CGameInstance& GameInstance = CGameInstance::Get();
 	const float3_t vPos(
-		(HitBox.vMin.x + HitBox.vMax.x) * 0.5f + RandX(m_Random),
+		(HitBox.vMin.x + HitBox.vMax.x) * 0.5f + GameInstance.Random(-JITTER_X, JITTER_X),
 		(HitBox.vMin.y + HitBox.vMax.y) * 0.5f,
-		HitBox.vMin.z + (HitBox.vMax.z - HitBox.vMin.z) * HEIGHT_RATIO + RandZ(m_Random));
+		HitBox.vMin.z + (HitBox.vMax.z - HitBox.vMin.z) * HEIGHT_RATIO + GameInstance.Random(-JITTER_Z, JITTER_Z));
 
 	for (auto& strName : Names)
 	{

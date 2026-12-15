@@ -560,7 +560,6 @@ void CLevel_Field::Remove_DeadMonsters()
 				Desc.strPieces = pMonster->Get_DeathPieces();
 				Desc.iCount = pMonster->Get_DeathPieceCount();
 				Desc.fDir = -pMonster->Get_Dir();
-				Desc.iSeed = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(pMonster.get()) >> 4) ^ m_iHitCount;
 				Desc.iLevel = ETOUI(m_eLevel);
 				CGameInstance::Get().Add_GameObject_to_Layer(ETOUI(m_eLevel), TEXT("Prototype_GameObject_DeathBurst"),
 					ETOUI(m_eLevel), TEXT("Layer_Effect"), &Desc);

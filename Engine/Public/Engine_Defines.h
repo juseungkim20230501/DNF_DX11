@@ -38,6 +38,7 @@ using namespace DirectX;
 #include <condition_variable>
 #include <chrono>
 #include <atomic>
+#include <random>
 using namespace std;
 
 #include <wrl/client.h>

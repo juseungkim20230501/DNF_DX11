@@ -1,12 +1,7 @@
 #include "QuickSlot.h"
 
-#include <fstream>
 
-#undef new
-#include "nlohmann/json.hpp"
-#ifdef _DEBUG
-#define new DBG_NEW
-#endif
+#include "JsonUtil.h"
 
 void CQuickSlot::Set_Skill(uint32_t iSlot, const string& strSkillID)
 {
@@ -36,15 +31,11 @@ void CQuickSlot::Swap(uint32_t iSrc, uint32_t iDst)
 
 HRESULT CQuickSlot::Load(const tchar_t* pFilePath, const string& strJob)
 {
-	ifstream File(pFilePath);
-	if (!File.is_open())
+	json_t Json;
+	if (!Json_Load(pFilePath, Json, false) || !Json.contains(strJob) || !Json[strJob].is_array())
 		return E_FAIL;
 
-	nlohmann::json Json = nlohmann::json::parse(File, nullptr, false);
-	if (Json.is_discarded() || !Json.contains(strJob) || !Json[strJob].is_array())
-		return E_FAIL;
-
-	const nlohmann::json& Slots = Json[strJob];
+	const json_t& Slots = Json[strJob];
 	for (uint32_t i = 0; i < QUICKSLOT_COUNT; ++i)
 		m_strSkills[i] = (i < Slots.size() && Slots[i].is_string()) ? Slots[i].get<string>() : string();
 
@@ -54,26 +45,12 @@ HRESULT CQuickSlot::Load(const tchar_t* pFilePath, const string& strJob)
 HRESULT CQuickSlot::Save(const tchar_t* pFilePath, const string& strJob) const
 {
 	/* 다른 직업 배치는 유지하고 내 직업 항목만 덮어쓴다 */
-	nlohmann::json Json = nlohmann::json::object();
-	{
-		ifstream File(pFilePath);
-		if (File.is_open())
-		{
-			nlohmann::json Old = nlohmann::json::parse(File, nullptr, false);
-			if (!Old.is_discarded() && Old.is_object())
-				Json = move(Old);
-		}
-	}
+	json_t Json = json_t::object();
+	Json_Load(pFilePath, Json);		/* 없거나 깨졌으면 빈 객체에서 시작 */
 
-	Json[strJob] = nlohmann::json::array();
+	Json[strJob] = json_t::array();
 	for (auto& strSkill : m_strSkills)
 		Json[strJob].push_back(strSkill);
 
-	ofstream File(pFilePath);
-	if (!File.is_open())
-		return E_FAIL;
-
-	File << Json.dump(2);
-
-	return S_OK;
+	return Json_Save(pFilePath, Json, 2);
 }

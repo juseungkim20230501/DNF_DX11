@@ -30,8 +30,8 @@ HRESULT CDeathBurst::Initialize(void* pArg)
 		return E_FAIL;
 
 	/* 파편: 날아가던 방향으로 70%, 반대로 30%. 큰 조각은 적게, 작은 조각은 많이 */
-	mt19937 Random(pDesc->iSeed);
-	auto Range = [&](f32_t fMin, f32_t fMax) { return uniform_real_distribution<f32_t>(fMin, fMax)(Random); };
+	CGameInstance& GameInstance = CGameInstance::Get();
+	auto Range = [&](f32_t fMin, f32_t fMax) { return GameInstance.Random(fMin, fMax); };
 	const uint32_t iNumFrames = max(1u, m_pPieceCom->Get_NumFrames());
 
 	m_Pieces.resize(pDesc->iCount);

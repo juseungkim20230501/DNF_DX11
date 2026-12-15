@@ -3,7 +3,6 @@
 #include "Client_Defines.h"
 #include "GameObject.h"
 #include "EffectTable.h"
-#include <random>
 
 NS_BEGIN(Client)
 
@@ -49,7 +48,6 @@ public:
 private:
 	shared_ptr<CEffectTable> m_pTable = { nullptr };	/* 프로토타입이 읽고 복제본과 공유 */
 	vector<INSTANCE> m_Instances;
-	mt19937 m_Random{ random_device{}() };
 
 private:
 	const EFFECT_DESC* Pick(const string& strName);

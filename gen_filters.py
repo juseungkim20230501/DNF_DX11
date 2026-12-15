@@ -44,6 +44,7 @@ ENGINE_RULES = [
     (r"Animator", r"02. Utility\04. Component\Sprite\Animator"),
     (r"PipeLine", r"02. Utility\05. PipeLine"),
     (r"Box3|Ellipse3|Camera2D", r"02. Utility\06. Math"),
+    (r"JsonUtil", r"02. Utility\07. Data"),
     (r"NetClient|SocketUtil", r"01. System\02. Network"),
     (r"MessageQueue|PacketAssembler", r"01. System\02. Network\Common"),
     (r"Engine_.*", r"99. Defines"),

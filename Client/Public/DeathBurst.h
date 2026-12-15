@@ -22,7 +22,6 @@ public:
 		wstring_t strPieces;			/* 파편 시트 이름 (Resources/Sprites/common/<이름>) */
 		uint32_t iCount = { 10 };
 		f32_t fDir = { 1.f };			/* 맞아서 날아가던 방향 → 파편이 그쪽으로 더 많이 튄다 */
-		uint32_t iSeed = {};
 		uint32_t iLevel = {};			/* 파편·섬광 시트가 로드된 레벨 */
 	} DEATHBURST_DESC;
 

@@ -2,7 +2,6 @@
 
 #include "Client_Defines.h"
 #include "GameObject.h"
-#include <random>
 
 NS_BEGIN(Engine)
 class CSpriteSheet;
@@ -69,7 +68,6 @@ public:
 private:
 	shared_ptr<CSpriteSheet> m_pFontCom = { nullptr };
 	SETTINGS m_tSettings;
-	mt19937 m_Random{ random_device{}() };
 	vector<DAMAGE_TEXT> m_Texts;
 
 private:

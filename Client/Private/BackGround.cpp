@@ -35,7 +35,7 @@ HRESULT CBackGround::Initialize(void* pArg)
 	/* 시트마다 컴포넌트 하나 (레이어·오브젝트가 이름으로 찾는다. 텍스처는 프로토타입과 공유) */
 	for (const string& strSheet : pDesc->pData->Get_SheetNames())
 	{
-		const wstring_t strSheetW(strSheet.begin(), strSheet.end());
+		const wstring_t strSheetW = To_Wide(strSheet);
 		shared_ptr<CSpriteSheet> pSheet = { nullptr };
 		if (FAILED(__super::Add_Component(pDesc->iLevel, TEXT("Prototype_Component_SpriteSheet_Map_") + strSheetW,
 			TEXT("Com_Sprite_") + strSheetW, pSheet)))

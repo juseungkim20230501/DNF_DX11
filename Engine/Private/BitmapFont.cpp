@@ -2,11 +2,7 @@
 
 #include "SpriteSheet.h"
 
-#undef new
-#include "nlohmann/json.hpp"
-#ifdef _DEBUG
-#define new DBG_NEW
-#endif
+#include "JsonUtil.h"
 
 CBitmapFont::CBitmapFont(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceContext> pContext)
 	: CComponent { pDevice, pContext }
@@ -20,11 +16,8 @@ HRESULT CBitmapFont::Initialize_Prototype(const tchar_t* pAtlasFilePath, const t
 	if (!m_pSheet)
 		return E_FAIL;
 
-	ifstream File(pFontFilePath);
-	if (!File.is_open())
-		return E_FAIL;
-	nlohmann::json Json = nlohmann::json::parse(File, nullptr, false);
-	if (Json.is_discarded() || !Json.contains("chars") || !Json.contains("advance"))
+	json_t Json;
+	if (!Json_Load(pFontFilePath, Json, false) || !Json.contains("chars") || !Json.contains("advance"))
 		return E_FAIL;
 
 	auto pData = make_shared<FONT_DATA>();

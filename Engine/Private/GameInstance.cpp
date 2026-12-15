@@ -17,6 +17,20 @@ CGameInstance::~CGameInstance()
 {
 }
 
+f32_t CGameInstance::Random(f32_t fMin, f32_t fMax)
+{
+	if (fMax <= fMin)
+		return fMin;
+	return uniform_real_distribution<f32_t>(fMin, fMax)(m_Random);
+}
+
+int32_t CGameInstance::Random_Int(int32_t iMin, int32_t iMax)
+{
+	if (iMax <= iMin)
+		return iMin;
+	return uniform_int_distribution<int32_t>(iMin, iMax)(m_Random);
+}
+
 HRESULT CGameInstance::Initialize_Engine(const ENGINE_DESC& EngineDesc, ComPtr<ID3D11Device>& pOutDevice, ComPtr<ID3D11DeviceContext>& pOutContext)
 {
 	m_vViewportDesc = float2_t(static_cast<f32_t>(EngineDesc.iWinSizeX), static_cast<f32_t>(EngineDesc.iWinSizeY));

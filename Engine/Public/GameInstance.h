@@ -18,10 +18,12 @@ private:
 public:
 	float2_t Get_ViewportSize() { return m_vViewportDesc; }
 
-	f32_t Random(f32_t fMin = 0.f, f32_t fMax = 1.f)
-	{
-		return fMin + (static_cast<f32_t>(rand()) / RAND_MAX) * (fMax - fMin);
-	}
+	/* 난수 (메인 스레드 전용, 엔진이 생성기 하나를 들고 있다)
+	   Random: [최소, 최대) 실수 / Random_Int: [최소, 최대] 정수 / Random_Chance: 확률 p로 true */
+	f32_t Random(f32_t fMin = 0.f, f32_t fMax = 1.f);
+	f32_t Random(const f32_t (&Range)[2]) { return Random(Range[0], max(Range[0], Range[1])); }
+	int32_t Random_Int(int32_t iMin, int32_t iMax);
+	bool_t Random_Chance(f32_t fProbability) { return Random() < fProbability; }
 
 public:
 	HRESULT Initialize_Engine(const ENGINE_DESC& EngineDesc, ComPtr<ID3D11Device>& pOutDevice, ComPtr<ID3D11DeviceContext>& pOutContext);
@@ -102,6 +104,7 @@ private:
 
 private:
 	float2_t m_vViewportDesc = {};
+	mt19937 m_Random{ random_device{}() };
 
 public:
 	void Release_Engine();

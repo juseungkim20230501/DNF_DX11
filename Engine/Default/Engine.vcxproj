@@ -99,6 +99,7 @@
     <ClInclude Include="..\Public\Animator.h" />
     <ClInclude Include="..\Public\Box3.h" />
     <ClInclude Include="..\Public\Ellipse3.h" />
+    <ClInclude Include="..\Public\JsonUtil.h" />
     <ClInclude Include="..\Public\Camera2D.h" />
     <ClInclude Include="..\Public\Component.h" />
     <ClInclude Include="..\Public\Engine_Defines.h" />

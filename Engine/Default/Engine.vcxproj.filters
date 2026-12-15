@@ -97,6 +97,9 @@
     <Filter Include="02. Utility\06. Math">
       <UniqueIdentifier>{bd5e5bdc-d039-4275-bf25-3eb3fc615036}</UniqueIdentifier>
     </Filter>
+    <Filter Include="02. Utility\07. Data">
+      <UniqueIdentifier>{4fa85498-ed59-4951-bd06-0dba8994776f}</UniqueIdentifier>
+    </Filter>
     <Filter Include="99. Defines">
       <UniqueIdentifier>{3af6c80a-5e55-4a31-a7af-00069e7d8041}</UniqueIdentifier>
     </Filter>
@@ -110,6 +113,9 @@
     </ClInclude>
     <ClInclude Include="..\Public\Ellipse3.h">
       <Filter>02. Utility\06. Math</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\JsonUtil.h">
+      <Filter>02. Utility\07. Data</Filter>
     </ClInclude>
     <ClInclude Include="..\Public\Camera2D.h">
       <Filter>02. Utility\06. Math</Filter>

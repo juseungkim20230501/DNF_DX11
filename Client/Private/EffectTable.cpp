@@ -2,13 +2,8 @@
 
 #include "GameInstance.h"
 
-#include <fstream>
 
-#undef new
-#include "nlohmann/json.hpp"
-#ifdef _DEBUG
-#define new DBG_NEW
-#endif
+#include "JsonUtil.h"
 
 static const char* const PASS_NAMES[ETOUI(SPRITE_PASS::END)] = { "alpha", "add", "outline", "silhouette" };
 
@@ -29,12 +24,8 @@ f32_t tagEffectDesc::Get_Duration() const
 
 HRESULT CEffectTable::Load(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceContext> pContext, const tchar_t* pFilePath, const wstring_t& strSpriteDir)
 {
-	ifstream File(pFilePath);
-	if (!File.is_open())
-		return E_FAIL;
-
-	nlohmann::json Json = nlohmann::json::parse(File, nullptr, false);
-	if (Json.is_discarded() || !Json.is_object())
+	json_t Json;
+	if (!Json_Load(pFilePath, Json, true))
 		return E_FAIL;
 
 	m_strFilePath = pFilePath;
@@ -48,8 +39,8 @@ HRESULT CEffectTable::Load(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceCont
 		Desc.fFps = Item.value("fps", Desc.fFps);
 		if (Item.contains("scale"))
 		{
-			if (Item["scale"].is_array() && 2 == Item["scale"].size())
-				Desc.vScale = float2_t(Item["scale"][0], Item["scale"][1]);
+			if (Item["scale"].is_array())
+				Json_ReadFloat2(Item, "scale", Desc.vScale);
 			else if (Item["scale"].is_number())
 				Desc.vScale = float2_t(Item["scale"].get<f32_t>(), Item["scale"].get<f32_t>());
 		}
@@ -61,17 +52,16 @@ HRESULT CEffectTable::Load(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceCont
 				EFFECT_PART Part{};
 				Part.strName = PartItem.value("name", string());
 				Part.fDelay = PartItem.value("delay", 0.f);
-				if (PartItem.contains("offset") && 3 == PartItem["offset"].size())
-					Part.vOffset = float3_t(PartItem["offset"][0], PartItem["offset"][1], PartItem["offset"][2]);
+				Json_ReadFloat3(PartItem, "offset", Part.vOffset);
 				Part.fLife = PartItem.value("life", 0.f);
 				Part.isLoop = PartItem.value("loop", false);
-				if (PartItem.contains("fade") && 2 == PartItem["fade"].size())
+				f32_t fFade[2] = { Part.fFadeIn, Part.fFadeOut };
+				if (Json_ReadRange(PartItem, "fade", fFade))
 				{
-					Part.fFadeIn = PartItem["fade"][0];
-					Part.fFadeOut = PartItem["fade"][1];
+					Part.fFadeIn = fFade[0];
+					Part.fFadeOut = fFade[1];
 				}
-				if (PartItem.contains("orbit") && 4 == PartItem["orbit"].size())
-					Part.vOrbit = float4_t(PartItem["orbit"][0], PartItem["orbit"][1], PartItem["orbit"][2], PartItem["orbit"][3]);
+				Json_ReadFloat4(PartItem, "orbit", Part.vOrbit);
 				Part.fOrbitEnd = PartItem.value("orbit_end", -1.f);
 				Part.isFlip = PartItem.value("flip", false);
 				Part.fSortOffset = PartItem.value("sort", 0.f);
@@ -80,13 +70,13 @@ HRESULT CEffectTable::Load(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceCont
 			}
 		}
 		Desc.isGround = Item.value("ground", false);
-		if (Item.contains("shake") && 2 == Item["shake"].size())
+		f32_t fShake[2] = { Desc.fShakeStrength, Desc.fShakeTime };
+		if (Json_ReadRange(Item, "shake", fShake))
 		{
-			Desc.fShakeStrength = Item["shake"][0];
-			Desc.fShakeTime = Item["shake"][1];
+			Desc.fShakeStrength = fShake[0];
+			Desc.fShakeTime = fShake[1];
 		}
-		if (Item.contains("pivot"))
-			Desc.vPivot = float2_t(Item["pivot"][0], Item["pivot"][1]);
+		Json_ReadFloat2(Item, "pivot", Desc.vPivot);
 
 		if (Item.contains("layers") && Item["layers"].is_array())
 		{
@@ -119,7 +109,7 @@ HRESULT CEffectTable::Load(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceCont
 
 		if (!Desc.pSheet)
 		{
-			const wstring_t strBase = strSpriteDir + wstring_t(Desc.strSheet.begin(), Desc.strSheet.end());
+			const wstring_t strBase = strSpriteDir + To_Wide(Desc.strSheet);
 			Desc.pSheet = CSpriteSheet::Create(pDevice, pContext, (strBase + TEXT(".png")).c_str(), (strBase + TEXT(".json")).c_str());
 			if (!Desc.pSheet)
 				return E_FAIL;
@@ -140,11 +130,11 @@ HRESULT CEffectTable::Load(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceCont
 
 HRESULT CEffectTable::Save() const
 {
-	nlohmann::ordered_json Json = nlohmann::ordered_json::object();
+	ordered_json_t Json = ordered_json_t::object();
 
 	for (auto& [strName, Desc] : m_Effects)
 	{
-		nlohmann::ordered_json Item = nlohmann::ordered_json::object();
+		ordered_json_t Item = ordered_json_t::object();
 		if (!Desc.Layers.empty())
 		{
 			Item["sheet"] = Desc.strSheet;
@@ -160,7 +150,7 @@ HRESULT CEffectTable::Save() const
 		if (Desc.fShakeStrength > 0.f)
 			Item["shake"] = { Desc.fShakeStrength, Desc.fShakeTime };
 
-		nlohmann::ordered_json Layers = nlohmann::ordered_json::array();
+		ordered_json_t Layers = ordered_json_t::array();
 		for (auto& Layer : Desc.Layers)
 			Layers.push_back({ { "frames", { Layer.iFrameFrom, Layer.iFrameTo } }, { "blend", PASS_NAMES[ETOUI(Layer.ePass)] } });
 		if (!Layers.empty())
@@ -168,10 +158,10 @@ HRESULT CEffectTable::Save() const
 
 		if (!Desc.Parts.empty())
 		{
-			nlohmann::ordered_json Parts = nlohmann::ordered_json::array();
+			ordered_json_t Parts = ordered_json_t::array();
 			for (auto& Part : Desc.Parts)
 			{
-				nlohmann::ordered_json PartItem = { { "name", Part.strName } };
+				ordered_json_t PartItem = { { "name", Part.strName } };
 				if (0.f != Part.fDelay)		PartItem["delay"] = Part.fDelay;
 				if (0.f != Part.vOffset.x || 0.f != Part.vOffset.y || 0.f != Part.vOffset.z)
 					PartItem["offset"] = { Part.vOffset.x, Part.vOffset.y, Part.vOffset.z };
@@ -193,13 +183,7 @@ HRESULT CEffectTable::Save() const
 		Json[strName] = Item;
 	}
 
-	ofstream File(m_strFilePath);
-	if (!File.is_open())
-		return E_FAIL;
-
-	File << Json.dump(2);
-
-	return S_OK;
+	return Json_Save(m_strFilePath, Json, 2);
 }
 
 const EFFECT_DESC* CEffectTable::Find(const string& strName) const

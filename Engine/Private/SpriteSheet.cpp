@@ -2,11 +2,7 @@
 
 #include "GameInstance.h"
 
-#undef new
-#include "nlohmann/json.hpp"
-#ifdef _DEBUG
-#define new DBG_NEW
-#endif
+#include "JsonUtil.h"
 
 CSpriteSheet::CSpriteSheet(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceContext> pContext)
 	: CComponent { pDevice, pContext }
@@ -22,12 +18,8 @@ HRESULT CSpriteSheet::Initialize_Prototype(const tchar_t* pAtlasFilePath, const 
 	if (FAILED(CreateWICTextureFromFile(m_pDevice.Get(), pAtlasFilePath, nullptr, &m_pSRV)))
 		return E_FAIL;
 
-	ifstream File(pFrameFilePath);
-	if (!File.is_open())
-		return E_FAIL;
-
-	nlohmann::json Json = nlohmann::json::parse(File, nullptr, false);
-	if (Json.is_discarded())
+	json_t Json;
+	if (!Json_Load(pFrameFilePath, Json, false))
 		return E_FAIL;
 
 	const f32_t fAtlasW = Json["atlasW"].get<f32_t>();

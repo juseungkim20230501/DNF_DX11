@@ -2,13 +2,8 @@
 
 #include "GameInstance.h"
 
-#include <fstream>
 
-#undef new
-#include "nlohmann/json.hpp"
-#ifdef _DEBUG
-#define new DBG_NEW
-#endif
+#include "JsonUtil.h"
 
 CMonster::CMonster(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceContext> pContext)
 	: CActor { pDevice, pContext }
@@ -42,7 +37,6 @@ HRESULT CMonster::Initialize(void* pArg)
 		return E_FAIL;
 
 	/* 몬스터마다 다른 난수열 (같은 시드면 모두 똑같이 움직인다) */
-	m_Random.seed(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(this) >> 4));
 	Set_MaxHP(m_tData.iHP);
 	Change_State(STATE::IDLE);
 
@@ -52,42 +46,30 @@ HRESULT CMonster::Initialize(void* pArg)
 HRESULT CMonster::Load_Data()
 {
 	const string strDir = "../Resources/Data/";
-	ifstream File(strDir + m_strName + ".json");
-	if (!File.is_open())
+	json_t Json;
+	if (!Json_Load(strDir + m_strName + ".json", Json, false))
 		return E_FAIL;
 
-	nlohmann::json Json = nlohmann::json::parse(File, nullptr, false);
-	if (Json.is_discarded())
-		return E_FAIL;
-
-	auto ReadPair = [&](const char* pKey, f32_t (&Out)[2]) {
-		if (Json.contains(pKey) && Json[pKey].is_array() && 2 == Json[pKey].size())
-		{
-			Out[0] = Json[pKey][0];
-			Out[1] = Json[pKey][1];
-		}
-	};
-	ReadPair("speed", m_tData.fSpeed);
-	ReadPair("think", m_tData.fThink);
-	ReadPair("walk_time", m_tData.fWalkTime);
-	ReadPair("attack_range", m_tData.fAttackRange);
-	ReadPair("attack_cooldown", m_tData.fAttackCooldown);
+	Json_ReadRange(Json, "speed", m_tData.fSpeed);
+	Json_ReadRange(Json, "think", m_tData.fThink);
+	Json_ReadRange(Json, "walk_time", m_tData.fWalkTime);
+	Json_ReadRange(Json, "attack_range", m_tData.fAttackRange);
+	Json_ReadRange(Json, "attack_cooldown", m_tData.fAttackCooldown);
 	m_tData.fSight = Json.value("sight", m_tData.fSight);
 	m_tData.iHP = Json.value("hp", m_tData.iHP);
 	m_tData.strDisplayName = Json.value("display_name", m_strName);
 	m_tData.iHPLines = max(1u, Json.value("hp_lines", m_tData.iHPLines));
 	m_tData.isBoss = Json.value("boss", m_tData.isBoss);
-	const string strPieces = Json.value("death_pieces", string());
-	m_tData.strDeathPieces = wstring_t(strPieces.begin(), strPieces.end());
+	m_tData.strDeathPieces = To_Wide(Json.value("death_pieces", string()));
 	m_tData.iDeathPieceCount = Json.value("death_piece_count", m_tData.iDeathPieceCount);
 	m_tData.isSuperArmor = Json.value("superarmor", m_tData.isSuperArmor);
 	m_isSuperArmor = m_tData.isSuperArmor;
-	ReadPair("wander_range", m_tData.fWanderRange);
-	ReadPair("engage_range", m_tData.fEngageRange);
+	Json_ReadRange(Json, "wander_range", m_tData.fWanderRange);
+	Json_ReadRange(Json, "engage_range", m_tData.fEngageRange);
 	m_tData.fWanderChance = Json.value("wander_chance", m_tData.fWanderChance);
 	m_tData.fWanderSpeed = Json.value("wander_speed", m_tData.fWanderSpeed);
 	m_tData.fApproachJitter = Json.value("approach_jitter", m_tData.fApproachJitter);
-	for (auto& Item : Json.value("attacks", nlohmann::json::array()))
+	for (auto& Item : Json.value("attacks", json_t::array()))
 	{
 		MONSTER_DATA::MONSTER_ATTACK Attack{};
 		if (Item.is_string())
@@ -99,21 +81,21 @@ HRESULT CMonster::Load_Data()
 		else
 		{
 			Attack.strName = Item.value("name", string());
-			if (Item.contains("range") && 2 == Item["range"].size())
-			{
-				Attack.fMinX = Item["range"][0];
-				Attack.fMaxX = Item["range"][1];
-			}
+			f32_t fRange[2] = { Attack.fMinX, Attack.fMaxX };
+			Json_ReadRange(Item, "range", fRange);
+			Attack.fMinX = fRange[0];
+			Attack.fMaxX = fRange[1];
 			Attack.fDepth = Item.value("depth", m_tData.fAttackRange[1]);
 			Attack.isMelee = false;
 		}
 		m_tData.Attacks.push_back(Attack);
 	}
-	if (Json.contains("hurtbox") && 4 == Json["hurtbox"].size())
-		m_tHurtBox = { Json["hurtbox"][0], Json["hurtbox"][1], Json["hurtbox"][2], Json["hurtbox"][3] };
+	f32_t fHurtBox[4] = { m_tHurtBox.fWidth, m_tHurtBox.fDepth, m_tHurtBox.fHeight, m_tHurtBox.fOffsetX };
+	if (Json_ReadArray(Json, "hurtbox", fHurtBox, 4))
+		m_tHurtBox = { fHurtBox[0], fHurtBox[1], fHurtBox[2], fHurtBox[3] };
 
 	const string strActions = strDir + m_strName + "_actions.json";
-	if (FAILED(m_Actions.Load(wstring_t(strActions.begin(), strActions.end()).c_str())))
+	if (FAILED(m_Actions.Load(To_Wide(strActions).c_str())))
 		return E_FAIL;
 
 	Load_Effects(m_strName);
@@ -180,23 +162,14 @@ void CMonster::Update(f32_t fTimeDelta)
 
 string CMonster::Read_DeathPieces(const string& strName)
 {
-	ifstream File("../Resources/Data/" + strName + ".json");
-	if (!File.is_open())
-		return string();
-
-	nlohmann::json Json = nlohmann::json::parse(File, nullptr, false);
-	if (Json.is_discarded())
+	json_t Json;
+	if (!Json_Load("../Resources/Data/" + strName + ".json", Json, false))
 		return string();
 
 	return Json.value("death_pieces", string());
 }
 
 /* ───────── AI ───────── */
-
-f32_t CMonster::Random(const f32_t (&Range)[2])
-{
-	return uniform_real_distribution<f32_t>(Range[0], max(Range[0], Range[1]))(m_Random);
-}
 
 shared_ptr<CActor> CMonster::Find_Target() const
 {
@@ -278,7 +251,7 @@ void CMonster::Face(const CActor& Target)
 
 bool_t CMonster::Chance(f32_t fProbability)
 {
-	return uniform_real_distribution<f32_t>(0.f, 1.f)(m_Random) < fProbability;
+	return CGameInstance::Get().Random_Chance(fProbability);
 }
 
 void CMonster::Think()
@@ -290,7 +263,7 @@ void CMonster::Think()
 		if (Chance(m_tData.fWanderChance))
 			Start_Wander();
 		else
-			m_fThinkTime = Random(m_tData.fThink);
+			m_fThinkTime = CGameInstance::Get().Random(m_tData.fThink);
 		return;
 	}
 
@@ -311,7 +284,7 @@ void CMonster::Think()
 
 		if (!Usable.empty())
 		{
-			const MONSTER_DATA::MONSTER_ATTACK* pPick = Usable[uniform_int_distribution<size_t>(0, Usable.size() - 1)(m_Random)];
+			const MONSTER_DATA::MONSTER_ATTACK* pPick = Usable[CGameInstance::Get().Random_Int(0, static_cast<int32_t>(Usable.size()) - 1)];
 			const ACTION_DESC* pAction = m_Actions.Find(pPick->strName);
 			if (nullptr != pAction)
 			{
@@ -325,7 +298,7 @@ void CMonster::Think()
 	/* 근접 사거리 안이면 그 자리에서 잠깐 더 대기 */
 	if (isInRange)
 	{
-		m_fThinkTime = Random(m_tData.fThink) * 0.5f;
+		m_fThinkTime = CGameInstance::Get().Random(m_tData.fThink) * 0.5f;
 		return;
 	}
 
@@ -380,8 +353,8 @@ void CMonster::Start_Wander()
 	const float3_t vPosition = Get_Position();
 	const f32_t fRangeX[2] = { -m_tData.fWanderRange[0], m_tData.fWanderRange[0] };
 	const f32_t fRangeY[2] = { -m_tData.fWanderRange[1], m_tData.fWanderRange[1] };
-	m_vWanderGoal.x = clamp(vPosition.x + Random(fRangeX), g_fFloorLeft, g_fFloorRight);
-	m_vWanderGoal.y = clamp(vPosition.y + Random(fRangeY), g_fFloorTop, g_fFloorBottom);
+	m_vWanderGoal.x = clamp(vPosition.x + CGameInstance::Get().Random(fRangeX), g_fFloorLeft, g_fFloorRight);
+	m_vWanderGoal.y = clamp(vPosition.y + CGameInstance::Get().Random(fRangeY), g_fFloorTop, g_fFloorBottom);
 
 	Change_State(STATE::WANDER);
 }
@@ -429,7 +402,7 @@ void CMonster::Update_Attack(f32_t fTimeDelta)
 	if (m_pAnimatorCom->Is_Finished())
 	{
 		Clear_Action();
-		m_fCooldown = Random(m_tData.fAttackCooldown);
+		m_fCooldown = CGameInstance::Get().Random(m_tData.fAttackCooldown);
 		Change_State(STATE::IDLE);
 	}
 }
@@ -586,22 +559,22 @@ void CMonster::Change_State(STATE eState)
 	switch (eState)
 	{
 	case STATE::IDLE:
-		m_fThinkTime = Random(m_tData.fThink);		/* 맞고 일어난 직후에도 바로 반격하지 않는다 */
+		m_fThinkTime = CGameInstance::Get().Random(m_tData.fThink);		/* 맞고 일어난 직후에도 바로 반격하지 않는다 */
 		m_pAnimatorCom->Play("idle");
 		break;
 
 	case STATE::WALK:
 	{
-		m_fWalkTime = Random(m_tData.fWalkTime);
+		m_fWalkTime = CGameInstance::Get().Random(m_tData.fWalkTime);
 		const f32_t fJitter[2] = { -m_tData.fApproachJitter, m_tData.fApproachJitter };
-		m_fApproachOffsetY = Random(fJitter);
-		m_fEngageDistance = m_tData.fAttackRange[0] * Random(m_tData.fEngageRange);
+		m_fApproachOffsetY = CGameInstance::Get().Random(fJitter);
+		m_fEngageDistance = m_tData.fAttackRange[0] * CGameInstance::Get().Random(m_tData.fEngageRange);
 		m_pAnimatorCom->Play("walk");
 		break;
 	}
 
 	case STATE::WANDER:
-		m_fWalkTime = Random(m_tData.fWalkTime);
+		m_fWalkTime = CGameInstance::Get().Random(m_tData.fWalkTime);
 		m_pAnimatorCom->Play("walk");
 		break;
 
@@ -638,7 +611,7 @@ void CMonster::On_HitReactionEnd()
 HRESULT CMonster::Ready_Components(uint32_t iLevel)
 {
 	/* 프로토타입 이름 규칙은 CLoader와 같다: *_Monster_<이름> (몸과 무기는 한 장으로 구워 둠) */
-	const wstring_t strName(m_strName.begin(), m_strName.end());
+	const wstring_t strName = To_Wide(m_strName);
 	if (FAILED(__super::Add_SpriteLayer(iLevel, TEXT("Prototype_Component_SpriteSheet_Monster_") + strName, TEXT("Com_Sprite_Body"))))
 		return E_FAIL;
 

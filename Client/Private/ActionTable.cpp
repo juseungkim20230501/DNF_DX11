@@ -1,21 +1,12 @@
 #include "ActionTable.h"
 
-#include <fstream>
 
-#undef new
-#include "nlohmann/json.hpp"
-#ifdef _DEBUG
-#define new DBG_NEW
-#endif
+#include "JsonUtil.h"
 
 HRESULT CActionTable::Load(const tchar_t* pFilePath)
 {
-	ifstream File(pFilePath);
-	if (!File.is_open())
-		return E_FAIL;
-
-	nlohmann::json Json = nlohmann::json::parse(File, nullptr, false);
-	if (Json.is_discarded() || !Json.is_object())
+	json_t Json;
+	if (!Json_Load(pFilePath, Json, true))
 		return E_FAIL;
 
 	m_strFilePath = pFilePath;
@@ -57,8 +48,8 @@ HRESULT CActionTable::Load(const tchar_t* pFilePath)
 			{
 				HIT_DESC Hit{};
 				if (HitItem.contains("frames"))	{ Hit.iFrameFrom = HitItem["frames"][0];	Hit.iFrameTo = HitItem["frames"][1]; }
-				if (HitItem.contains("x"))		{ Hit.fX[0] = HitItem["x"][0];				Hit.fX[1] = HitItem["x"][1]; }
-				if (HitItem.contains("z"))		{ Hit.fZ[0] = HitItem["z"][0];				Hit.fZ[1] = HitItem["z"][1]; }
+				Json_ReadRange(HitItem, "x", Hit.fX);
+				Json_ReadRange(HitItem, "z", Hit.fZ);
 				Hit.fDepth = HitItem.value("depth", Hit.fDepth);
 				Hit.fStun = HitItem.value("stun", Hit.fStun);
 				Hit.fHitStop = HitItem.value("hitstop", Hit.fHitStop);
@@ -123,11 +114,11 @@ HRESULT CActionTable::Load(const tchar_t* pFilePath)
 HRESULT CActionTable::Save() const
 {
 	/* 기본값과 같은 항목은 빼고 쓴다 (사람이 읽기 쉬운 JSON 유지) */
-	nlohmann::ordered_json Json = nlohmann::ordered_json::object();
+	ordered_json_t Json = ordered_json_t::object();
 
 	for (auto& [strName, Desc] : m_Actions)
 	{
-		nlohmann::ordered_json Item = nlohmann::ordered_json::object();
+		ordered_json_t Item = ordered_json_t::object();
 		Item["clip"] = Desc.strClip;
 		if (!Desc.strNext.empty())		Item["next"] = Desc.strNext;
 		if (!Desc.strThen.empty())		Item["then"] = Desc.strThen;
@@ -141,7 +132,7 @@ HRESULT CActionTable::Save() const
 		if (0.f != Desc.fJumpPower)		Item["jump"] = Desc.fJumpPower;
 		if (Desc.isSuperArmor)			Item["superarmor"] = true;
 
-		nlohmann::ordered_json Cancel = nlohmann::ordered_json::object();
+		ordered_json_t Cancel = ordered_json_t::object();
 		for (uint32_t i = 0; i < ETOUI(CANCEL::END); ++i)
 		{
 			if (Desc.iCancelFrom[i] >= 0)
@@ -152,10 +143,10 @@ HRESULT CActionTable::Save() const
 
 		if (!Desc.Hits.empty())
 		{
-			nlohmann::ordered_json Hits = nlohmann::ordered_json::array();
+			ordered_json_t Hits = ordered_json_t::array();
 			for (auto& Hit : Desc.Hits)
 			{
-				nlohmann::ordered_json HitItem = nlohmann::ordered_json::object();
+				ordered_json_t HitItem = ordered_json_t::object();
 				HitItem["frames"] = { Hit.iFrameFrom, Hit.iFrameTo };
 				HitItem["x"] = { Hit.fX[0], Hit.fX[1] };
 				HitItem["z"] = { Hit.fZ[0], Hit.fZ[1] };
@@ -182,10 +173,10 @@ HRESULT CActionTable::Save() const
 		{
 			if (pList->empty())
 				continue;
-			nlohmann::ordered_json Effects = nlohmann::ordered_json::array();
+			ordered_json_t Effects = ordered_json_t::array();
 			for (auto& Effect : *pList)
 			{
-				nlohmann::ordered_json EffectItem = { { "name", Effect.strName }, { "frame", Effect.iFrame } };
+				ordered_json_t EffectItem = { { "name", Effect.strName }, { "frame", Effect.iFrame } };
 				if (0.f != Effect.fDelay)
 					EffectItem["delay"] = Effect.fDelay;
 				if (!Effect.strBuff.empty())
@@ -207,13 +198,7 @@ HRESULT CActionTable::Save() const
 		Json[strName] = Item;
 	}
 
-	ofstream File(m_strFilePath);
-	if (!File.is_open())
-		return E_FAIL;
-
-	File << Json.dump(2);
-
-	return S_OK;
+	return Json_Save(m_strFilePath, Json, 2);
 }
 
 const ACTION_DESC* CActionTable::Find(const string& strName) const
