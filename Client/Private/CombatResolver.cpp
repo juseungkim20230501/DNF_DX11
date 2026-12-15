@@ -68,7 +68,15 @@ void CCombatResolver::Spawn_HitEffects(size_t iNumLocalEvents)
 
 	static const vector<string> NO_FX;
 	auto Spawn = [&](const CActor::HIT_EVENT& Event)
-		{ m_tBind.pHitEffect->Add(Event.pTarget->Get_HurtBox(), Event.fDir, Event.pHit ? Event.pHit->HitFx : NO_FX); };
+	{
+		m_tBind.pHitEffect->Add(Event.pTarget->Get_HurtBox(), Event.fDir, Event.pHit ? Event.pHit->HitFx : NO_FX);
+
+		/* 맞힌 소리: hit 데이터 hit_sound > 때린 캐릭터 기본 소리. "none" = 없음 */
+		const string strSound = (Event.pHit && !Event.pHit->strHitSound.empty()) ? Event.pHit->strHitSound
+			: (Event.pAttacker ? Event.pAttacker->Get_HitSound() : string());
+		if ("none" != strSound)
+			Event.pTarget->Play_SoundHere(strSound);
+	};
 
 	for (size_t i = 0; i < iNumLocalEvents; ++i)
 		Spawn(m_Events[i]);

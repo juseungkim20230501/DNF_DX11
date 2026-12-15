@@ -61,6 +61,7 @@ private:
 
 	/* 레벨 전환 암전: 시작하면 검정에서 밝아지고, 떠날 때 어두워진 뒤 레벨을 바꾼다 (로딩 화면도 검정 → 번쩍임 없음) */
 	bool_t m_isLeaving = { false };
+	static constexpr f32_t BGM_FADE_TIME = { 1.f };		/* 배경음이 바뀔 때 겹쳐 바뀌는 시간 */
 	static constexpr f32_t FADE_TIME = { 0.3f };			/* 레벨·방 전환 암전: 어두워지는 시간 = 밝아지는 시간 */
 	static constexpr f32_t ROOM_START_SPREAD = { 20.f };	/* 새 방 시작 위치: 파티 순서대로 깊이(y)를 이만큼씩 비켜 섬 */
 	static constexpr f32_t NAME_TAG_GAP = { 6.f };			/* 머리끝과 이름표 글자 아랫면 사이 */

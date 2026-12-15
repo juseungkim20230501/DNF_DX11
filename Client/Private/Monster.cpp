@@ -59,6 +59,7 @@ HRESULT CMonster::Load_Data(uint32_t iLevel)
 	m_tData.iDeathPieceCount = Json.value("death_piece_count", m_tData.iDeathPieceCount);
 	m_tData.isSuperArmor = Json.value("superarmor", m_tData.isSuperArmor);
 	m_isSuperArmor = m_tData.isSuperArmor;
+	m_tSounds.Read(Json);
 	Json_ReadRange(Json, "wander_range", m_tData.fWanderRange);
 	Json_ReadRange(Json, "engage_range", m_tData.fEngageRange);
 	m_tData.fWanderChance = Json.value("wander_chance", m_tData.fWanderChance);

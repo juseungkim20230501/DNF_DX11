@@ -73,11 +73,12 @@ HRESULT CActionTable::Load(const tchar_t* pFilePath)
 							if (Fx.is_string())
 								Hit.HitFx.push_back(Fx.get<string>());
 				}
+				Hit.strHitSound = HitItem.value("hit_sound", string());
 				Desc.Hits.push_back(Hit);
 			}
 		}
 
-		for (auto& [pKey, pList] : { pair<const char*, vector<EFFECT_REF>*>{ "effects", &Desc.Effects }, { "projectiles", &Desc.Projectiles } })
+		for (auto& [pKey, pList] : { pair<const char*, vector<EFFECT_REF>*>{ "effects", &Desc.Effects }, { "projectiles", &Desc.Projectiles }, { "sounds", &Desc.Sounds } })
 		{
 			if (!Item.contains(pKey) || !Item[pKey].is_array())
 				continue;
@@ -164,12 +165,13 @@ HRESULT CActionTable::Save() const
 				if (0.f != Hit.fBlackout)	HitItem["blackout"] = Hit.fBlackout;
 				if (0.f != Hit.fInterval)	HitItem["interval"] = Hit.fInterval;
 				if (!Hit.HitFx.empty())	HitItem["hit_fx"] = Hit.HitFx;
+				if (!Hit.strHitSound.empty())	HitItem["hit_sound"] = Hit.strHitSound;
 				Hits.push_back(HitItem);
 			}
 			Item["hits"] = Hits;
 		}
 
-		for (auto& [pKey, pList] : { pair<const char*, const vector<EFFECT_REF>*>{ "effects", &Desc.Effects }, { "projectiles", &Desc.Projectiles } })
+		for (auto& [pKey, pList] : { pair<const char*, const vector<EFFECT_REF>*>{ "effects", &Desc.Effects }, { "projectiles", &Desc.Projectiles }, { "sounds", &Desc.Sounds } })
 		{
 			if (pList->empty())
 				continue;

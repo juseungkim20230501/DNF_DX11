@@ -2,7 +2,7 @@
 
 #include "Client_Defines.h"
 #include "Engine_Defines.h"
-#include "NetClient.h"
+#include "PacketAssembler.h"	/* NET_PACKET (받은 패킷을 읽는다) */
 #include "Packet.h"
 #include "FieldData.h"
 
@@ -233,7 +233,7 @@ public:
 #endif
 
 private:
-	void On_StateChanged(CNetClient::STATE eState);
+	void On_StateChanged(NET_STATE eState);
 	void Handle_Packet(const NET_PACKET& Packet);
 	void On_State(const PKT_STATE& State);
 	void On_Action(const PKT_ACTION& Action);
@@ -255,7 +255,7 @@ private:
 	string				m_strJob = "asura";		/* 직업이 하나뿐이라 고정. 직업 선택이 생기면 로컬 플레이어에서 받음 */
 	string				m_strName;				/* 비어 있으면 서버가 #번호로 */
 
-	CNetClient::STATE	m_ePrevState = CNetClient::STATE::IDLE;
+	NET_STATE	m_ePrevState = NET_STATE::IDLE;
 	uint16_t			m_iMyID = 0;
 	vector<MEMBER>		m_Members;
 	vector<NET_PACKET>	m_Received;				/* 프레임마다 재사용 (매번 새로 할당하지 않게) */

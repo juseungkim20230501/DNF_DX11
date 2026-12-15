@@ -28,6 +28,9 @@
     <Filter Include="01. System\02. Network\Common">
       <UniqueIdentifier>{5f241e70-3a0d-4b52-bb0a-9f40fc1f9d08}</UniqueIdentifier>
     </Filter>
+    <Filter Include="01. System\03. Sound">
+      <UniqueIdentifier>{04496565-a315-403e-ac39-5b4592596a83}</UniqueIdentifier>
+    </Filter>
     <Filter Include="02. Utility">
       <UniqueIdentifier>{c4d965fc-ecba-42a9-ae95-aac7fef1933b}</UniqueIdentifier>
     </Filter>
@@ -103,6 +106,12 @@
     <Filter Include="02. Utility\07. Data">
       <UniqueIdentifier>{4fa85498-ed59-4951-bd06-0dba8994776f}</UniqueIdentifier>
     </Filter>
+    <Filter Include="96. ThirdPartyLib">
+      <UniqueIdentifier>{b34bcb4a-16f0-4a0a-aa33-622bb6631258}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="96. ThirdPartyLib\FMOD">
+      <UniqueIdentifier>{44963c57-9c42-4500-a2b4-69d09579b35f}</UniqueIdentifier>
+    </Filter>
     <Filter Include="99. Defines">
       <UniqueIdentifier>{3af6c80a-5e55-4a31-a7af-00069e7d8041}</UniqueIdentifier>
     </Filter>
@@ -161,6 +170,33 @@
     </ClInclude>
     <ClInclude Include="..\Public\ScreenFade.h">
       <Filter>02. Utility\02. GameObject\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\Sound_Manager.h">
+      <Filter>01. System\03. Sound</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\FMOD\fmod.h">
+      <Filter>96. ThirdPartyLib\FMOD</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\FMOD\fmod.hpp">
+      <Filter>96. ThirdPartyLib\FMOD</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\FMOD\fmod_codec.h">
+      <Filter>96. ThirdPartyLib\FMOD</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\FMOD\fmod_common.h">
+      <Filter>96. ThirdPartyLib\FMOD</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\FMOD\fmod_dsp.h">
+      <Filter>96. ThirdPartyLib\FMOD</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\FMOD\fmod_dsp_effects.h">
+      <Filter>96. ThirdPartyLib\FMOD</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\FMOD\fmod_errors.h">
+      <Filter>96. ThirdPartyLib\FMOD</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\FMOD\fmod_output.h">
+      <Filter>96. ThirdPartyLib\FMOD</Filter>
     </ClInclude>
     <ClInclude Include="..\Public\Graphic_Device.h">
       <Filter>01. System\01. Device\Graphic</Filter>
@@ -256,6 +292,9 @@
     </ClCompile>
     <ClCompile Include="..\Private\ScreenFade.cpp">
       <Filter>02. Utility\02. GameObject\UI</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\Sound_Manager.cpp">
+      <Filter>01. System\03. Sound</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\Graphic_Device.cpp">
       <Filter>01. System\01. Device\Graphic</Filter>

@@ -59,7 +59,7 @@ void CNetSync::Disconnect()
 	if (Is_Online())
 		Add_Log("접속 끊음");
 	Reset_Party();
-	m_ePrevState = CNetClient::STATE::IDLE;
+	m_ePrevState = NET_STATE::IDLE;
 }
 
 void CNetSync::Update()
@@ -67,7 +67,7 @@ void CNetSync::Update()
 	CGameInstance& GameInstance = CGameInstance::Get();
 
 	/* 연결 상태는 수신 스레드가 바꾼다 → 매 프레임 지난 값과 비교해서 바뀐 순간만 처리 */
-	const CNetClient::STATE eState = GameInstance.Get_NetState();
+	const NET_STATE eState = GameInstance.Get_NetState();
 	if (eState != m_ePrevState)
 	{
 		m_ePrevState = eState;
@@ -76,7 +76,7 @@ void CNetSync::Update()
 
 	/* 자동 재접속: 서버가 없었거나 끊겼으면 일정 간격으로 다시 시도 (서버를 나중에 켜거나 재시작해도 게임을 다시 켤 필요 없음).
 	   직접 끊었거나(Disconnect 버튼) 서버가 거절했으면(버전·인원) IDLE이라 다시 시도하지 않는다 */
-	const bool_t isLost = (CNetClient::STATE::CONNECT_FAILED == eState || CNetClient::STATE::DISCONNECTED == eState);
+	const bool_t isLost = (NET_STATE::CONNECT_FAILED == eState || NET_STATE::DISCONNECTED == eState);
 	if (m_isAutoConnect && isLost && Now() - m_fLastConnectTime >= RECONNECT_INTERVAL)
 		Connect();
 
@@ -86,11 +86,11 @@ void CNetSync::Update()
 		Handle_Packet(Packet);
 }
 
-void CNetSync::On_StateChanged(CNetClient::STATE eState)
+void CNetSync::On_StateChanged(NET_STATE eState)
 {
 	switch (eState)
 	{
-	case CNetClient::STATE::CONNECTED:
+	case NET_STATE::CONNECTED:
 	{
 		/* 연결되면 바로 자기소개. 서버는 HELLO를 받기 전에는 이 연결의 게임 패킷을 무시한다 */
 		Add_Log("연결됨 → HELLO 보냄");
@@ -100,10 +100,10 @@ void CNetSync::On_StateChanged(CNetClient::STATE eState)
 		CGameInstance::Get().Net_Send(&Hello, sizeof(Hello));
 		break;
 	}
-	case CNetClient::STATE::CONNECT_FAILED:
+	case NET_STATE::CONNECT_FAILED:
 		Add_Log("서버 없음 → 오프라인으로 진행 (%.0f초마다 다시 시도)", RECONNECT_INTERVAL);
 		break;
-	case CNetClient::STATE::DISCONNECTED:
+	case NET_STATE::DISCONNECTED:
 		Add_Log("서버와 연결 끊김 → 오프라인");
 		Reset_Party();
 		break;
@@ -861,7 +861,7 @@ void CNetSync::Render_ImGui()
 	}
 
 	static const char* s_StateNames[] = { "IDLE", "CONNECTING", "CONNECTED", "CONNECT_FAILED", "DISCONNECTED" };
-	const CNetClient::STATE eState = CGameInstance::Get().Get_NetState();
+	const NET_STATE eState = CGameInstance::Get().Get_NetState();
 	ImGui::Text("%s:%u  %s", m_strIP.c_str(), m_iPort, s_StateNames[ETOUI(eState)]);
 
 	if (Is_Online())
@@ -904,7 +904,7 @@ void CNetSync::Render_ImGui()
 	else
 		ImGui::TextDisabled("offline");
 
-	if (eState == CNetClient::STATE::CONNECTED || eState == CNetClient::STATE::CONNECTING)
+	if (eState == NET_STATE::CONNECTED || eState == NET_STATE::CONNECTING)
 	{
 		if (ImGui::Button("Disconnect"))
 			Disconnect();

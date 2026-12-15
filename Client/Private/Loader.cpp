@@ -181,6 +181,13 @@ HRESULT CLoader::Ready_For_Static()
             return E_FAIL;
     }
 
+    /* For. 소리: Data/sounds.json의 태그 → Sounds/ 아래 파일 (tools/extract_sounds.py가 원작에서 뽑음).
+       레벨이 바뀌어도 남는다. 효과음은 메모리에 풀어 두고, 배경음은 재생할 때 파일에서 읽는다(stream) */
+    Set_LoadingText(TEXT("Loading Sounds..."));
+    /* 소리는 없어도 게임은 된다: 실패하면 알리기만 하고 계속 (읽힌 것은 재생, 없는 태그는 조용히 무시) */
+    if (FAILED(CGameInstance::Get().Load_SoundBank(TEXT("../Resources/Data/sounds.json"), "../Resources/Sounds/")))
+        OutputDebugStringW(TEXT("[Sound] sounds.json 또는 일부 소리 파일을 읽지 못했습니다\n"));
+
     /* For. 글꼴 (이름표·알림 문구): tools/make_font.py가 구운 굴림 12px + 검은 테두리 */
     if (FAILED(CGameInstance::Get().Add_Prototype(iStatic, TEXT("Prototype_Component_Font"),
         CBitmapFont::Create(m_pDevice, m_pContext, TEXT("../Resources/Sprites/common/font.png"), TEXT("../Resources/Sprites/common/font.json")))))

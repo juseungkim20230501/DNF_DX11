@@ -73,7 +73,8 @@
       <AdditionalDependencies>Engine.lib;ws2_32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
-      <Command>xcopy /y /q "$(ProjectDir)..\..\Client\Bin\$(Configuration)\Engine.dll" "$(OutDir)"</Command>
+      <Command>xcopy /y /q "$(ProjectDir)..\..\Client\Bin\$(Configuration)\Engine.dll" "$(OutDir)"
+xcopy /y /q "$(ProjectDir)..\..\Engine\ThirdPartyLib\*.dll" "$(OutDir)"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -95,7 +96,8 @@
       <AdditionalDependencies>Engine.lib;ws2_32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
-      <Command>xcopy /y /q "$(ProjectDir)..\..\Client\Bin\$(Configuration)\Engine.dll" "$(OutDir)"</Command>
+      <Command>xcopy /y /q "$(ProjectDir)..\..\Client\Bin\$(Configuration)\Engine.dll" "$(OutDir)"
+xcopy /y /q "$(ProjectDir)..\..\Engine\ThirdPartyLib\*.dll" "$(OutDir)"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

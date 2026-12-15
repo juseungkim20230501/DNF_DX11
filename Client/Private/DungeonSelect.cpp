@@ -83,6 +83,7 @@ void CDungeonSelect::Open()
 	Ignore_CurrentClick();
 	if (m_iSelected >= m_List.Dungeons.size())
 		m_iSelected = 0;
+	CGameInstance::Get().Play_Sound("ui_open");
 }
 
 void CDungeonSelect::Close()
@@ -106,7 +107,10 @@ void CDungeonSelect::Try_Enter()
 	if (Can_Enter(m_iSelected))
 		m_eResult = RESULT::ENTER;
 	else
+	{
 		m_fRefuseTime = REFUSE_BLINK_TIME;
+		CGameInstance::Get().Play_Sound("ui_refuse");
+	}
 }
 
 void CDungeonSelect::Update(f32_t fTimeDelta)
@@ -117,9 +121,19 @@ void CDungeonSelect::Update(f32_t fTimeDelta)
 	__super::Update(fTimeDelta);		/* 페이드 · 마우스 */
 	m_fRefuseTime = max(m_fRefuseTime - fTimeDelta, 0.f);
 
+	const uint32_t iPrevSelected = m_iSelected;
 	Handle_Keyboard();
 	if (RESULT::NONE == m_eResult)
 		Update_Mouse(Make_Layout());
+
+	/* 소리: 고른 던전이 바뀜 / 입장 / 닫기 (거절은 Try_Enter) */
+	CGameInstance& GameInstance = CGameInstance::Get();
+	if (RESULT::ENTER == m_eResult)
+		GameInstance.Play_Sound("ui_click");
+	else if (RESULT::CANCEL == m_eResult)
+		GameInstance.Play_Sound("ui_close");
+	else if (iPrevSelected != m_iSelected)
+		GameInstance.Play_Sound("ui_move");
 }
 
 void CDungeonSelect::Handle_Keyboard()

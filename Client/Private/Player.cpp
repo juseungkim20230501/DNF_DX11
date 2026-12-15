@@ -30,6 +30,19 @@ HRESULT CPlayer::Initialize_Prototype()
 		return E_FAIL;
 	}
 
+	/* 직업 능력치·소리: Resources/Data/<직업>.json (없으면 기본값) */
+	json_t Json;
+	if (Json_Load("../Resources/Data/" + strJob + ".json", Json, true))
+	{
+		m_iJobMaxHP = max(1, Json.value("max_hp", m_iJobMaxHP));
+		m_tSounds.Read(Json);
+		if (Json.contains("sounds") && Json["sounds"].is_object())
+		{
+			m_strJumpVoice = Json["sounds"].value("jump", string());
+			m_strCooltimeVoice = Json["sounds"].value("cooltime", string());
+		}
+	}
+
 	/* 이펙트 표: Resources/Data/<직업>_effects.json (없으면 이펙트 없이 동작). 플레이어 시트는 STATIC */
 	Load_Effects(strJob, ETOUI(LEVEL::STATIC));
 
@@ -55,7 +68,7 @@ HRESULT CPlayer::Initialize(void* pArg)
 	if (m_isLocal)
 		m_QuickSlot.Load(QUICKSLOT_FILE_PATH, Get_JobName());
 
-	Set_MaxHP(MAX_HP);
+	Set_MaxHP(m_iJobMaxHP);
 	m_pAnimatorCom->Play("idle");
 
 	return S_OK;
@@ -489,6 +502,7 @@ bool_t CPlayer::Try_Skill_From_Slots()
 			/* 쿨타임 중인 스킬을 누르면 캐릭터가 짧게 떤다 (못 쓴다는 표시. 동작·입력은 그대로) */
 			m_eLastSkillResult = SKILL_RESULT::COOLDOWN;
 			Start_Jitter(COOLDOWN_JITTER_TIME);
+			Play_Voice(m_strCooltimeVoice);
 			Consume(eSlot);
 			continue;
 		}
@@ -560,6 +574,7 @@ void CPlayer::Move(const PLAYER_INPUT& tInput, f32_t fTimeDelta)
 		m_fVelocityZ = JUMP_POWER;
 		m_eState = STATE::JUMP;
 		m_pAnimatorCom->Play("jump", true);
+		Play_Voice(m_strJumpVoice);
 	}
 
 	float3_t vPosition = Get_Position();

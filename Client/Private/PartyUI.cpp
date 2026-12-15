@@ -91,6 +91,7 @@ void CPartyUI::Update(f32_t fTimeDelta)
 void CPartyUI::Add_Notice(const string& strText)
 {
 	m_Notices.push_back(NOTICE{ strText, 0.f });
+	CGameInstance::Get().Play_Sound("ui_notice");
 	while (m_Notices.size() > 4)
 		m_Notices.pop_front();
 }
@@ -155,6 +156,7 @@ void CPartyUI::Update_Invite()
 		{
 			m_iMenuTargetID = 0;
 			Ignore_CurrentClick();
+			CGameInstance::Get().Play_Sound("ui_open");
 		}
 	}
 	if (!m_iInviteFromID)
@@ -179,11 +181,13 @@ void CPartyUI::Update_Invite()
 	{
 		if (Is_MouseOver(vYes))
 		{
+			CGameInstance::Get().Play_Sound("ui_click");
 			Net.Answer_Invite(true);
 			m_iInviteFromID = 0;
 		}
 		else if (Is_MouseOver(vNo))
 		{
+			CGameInstance::Get().Play_Sound("ui_close");
 			Net.Answer_Invite(false);
 			m_iInviteFromID = 0;
 		}

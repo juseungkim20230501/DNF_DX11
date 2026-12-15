@@ -48,6 +48,9 @@ HRESULT CLevel_Field::Initialize(LEVEL eLevel, LEVEL ePrevLevel)
 	if (FAILED(Ready_Camera()))
 		return E_FAIL;
 
+	/* 배경음: 같은 곡이면 이어서 (던전 방끼리, 같은 곡 레벨끼리 끊기지 않음), 다르면 크로스페이드 */
+	CGameInstance::Get().Play_BGM(m_Data.strBGM, BGM_FADE_TIME);
+
 	if (FAILED(Ready_Layer_BackGround(TEXT("Layer_BackGround"))))
 		return E_FAIL;
 
@@ -486,6 +489,7 @@ void CLevel_Field::Check_Clear(f32_t fTimeDelta)
 			{
 				m_isRoomCleared = true;
 				m_pBackGround->Set_GateClosed(false);
+				CGameInstance::Get().Play_Sound("gate_open");
 			}
 			return;
 		}
@@ -663,6 +667,7 @@ void CLevel_Field::Enter_Room(uint32_t iRoom)
 	m_pBackGround->Set_Map(m_Data);
 	m_isRoomCleared = false;
 	CNetSync::Get().Set_Room(static_cast<uint8_t>(iRoom));
+	CGameInstance::Get().Play_BGM(m_Data.strBGM, BGM_FADE_TIME);
 	m_pCamera->Get_Camera().fMapRight = m_Data.fWidth;
 
 	/* 3) 몬스터 (번호는 방 안 순서 → 모든 클라가 같은 번호) */

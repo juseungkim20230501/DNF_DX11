@@ -1,9 +1,11 @@
 #pragma once
 
 #include "Prototype_Manager.h"
-#include "NetClient.h"
 
 NS_BEGIN(Engine)
+
+/* 받은 패킷 (정의는 PacketAssembler.h). 함수 인자로만 쓰므로 선언만 */
+typedef struct tagNetPacket NET_PACKET;
 
 class ENGINE_DLL CGameInstance final
 {
@@ -84,7 +86,21 @@ public: /* For. Network (메인 스레드 전용. 수신은 CNetClient 내부 �
 	void Net_Disconnect();
 	bool_t Net_Send(const void* pPacket, uint32_t iSize);
 	void Net_PopPackets(vector<NET_PACKET>& Out);
-	CNetClient::STATE Get_NetState() const;
+	NET_STATE Get_NetState() const;
+
+public: /* For. Sound_Manager (Load_SoundBank는 로더 스레드에서도 된다. 나머지는 메인 스레드) */
+	HRESULT Load_SoundBank(const wstring_t& strJsonPath, const string& strFolder);
+	bool_t Has_Sound(const string& strTag) const;
+	void Play_Sound(const string& strTag, f32_t fVolume = 1.f, f32_t fPan = 0.f);
+	/* 월드 x에서 나는 소리: 화면 가운데 기준 좌우 팬, 화면 밖이면 작게 (2D 횡스크롤용 "3D" 사운드) */
+	void Play_Sound_At(const string& strTag, f32_t fWorldX, f32_t fVolume = 1.f);
+	void Stop_Sound(const string& strTag);
+	void Play_BGM(const string& strTag, f32_t fFadeTime = 1.f);
+	void Stop_BGM(f32_t fFadeTime = 1.f);
+	void Stop_All_Sounds();
+	void Set_SoundVolume(SOUND_GROUP eGroup, f32_t fVolume);
+	f32_t Get_SoundVolume(SOUND_GROUP eGroup) const;
+	uint32_t Get_NumPlayingSounds() const;
 
 public: /* For. PipeLine */
 	void Set_Transform(D3DTS eType, fmatrix_t TransformMatrix);
@@ -104,6 +120,7 @@ private:
 	unique_ptr<class CRenderer> m_pRenderer = { nullptr };
 	unique_ptr<class CPipeLine> m_pPipeLine = { nullptr };
 	unique_ptr<class CNetClient> m_pNetClient = { nullptr };
+	unique_ptr<class CSound_Manager> m_pSound_Manager = { nullptr };
 
 private:
 	float2_t m_vViewportDesc = {};

@@ -16,6 +16,19 @@ namespace Engine
 
 	enum class STATE { RIGHT, UP, LOOK, POSITION, END };
 
+	/* 서버 연결 상태 (CNetClient). GameInstance가 돌려주므로 클래스 밖에 둔다 (GameInstance.h가 NetClient.h를 포함하지 않게) */
+	enum class NET_STATE : uint8_t
+	{
+		IDLE,				/* 연결 안 함 */
+		CONNECTING,			/* 수신 스레드가 접속 시도 중 */
+		CONNECTED,
+		CONNECT_FAILED,		/* 서버 없음·시간 초과 → 오프라인으로 계속 */
+		DISCONNECTED,		/* 연결됐다가 끊김(서버 종료 등) */
+	};
+
+	/* 소리 볼륨 그룹 (CSound_Manager): 전체 / 배경음 / 효과음 */
+	enum class SOUND_GROUP { MASTER, BGM, SFX, END };
+
 	enum class D3DTS { VIEW, PROJ, END };
 
 	enum class DIM { LB, RB, WHEEL, END };

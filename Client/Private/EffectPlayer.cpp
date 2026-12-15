@@ -2,10 +2,22 @@
 
 #include "GameInstance.h"
 
+namespace
+{
+	/* 이펙트가 보이기 시작하는 순간의 소리 (위치 = 화면 좌우 팬) */
+	void Play_EffectSound(const EFFECT_DESC* pDesc, const float3_t& vPosition)
+	{
+		if (pDesc && !pDesc->strSound.empty())
+			CGameInstance::Get().Play_Sound_At(pDesc->strSound, vPosition.x);
+	}
+}
+
 void CEffectPlayer::Spawn(const EFFECT_DESC* pDesc, const float3_t& vPosition, f32_t fDir)
 {
 	if (!pDesc)
 		return;
+
+	Play_EffectSound(pDesc, vPosition);
 
 	/* 그림이 있으면 자기 자신도 재생 (조합 전용 이펙트는 그림 없이 하위 이펙트만) */
 	if (pDesc->pSheet)
@@ -35,6 +47,7 @@ void CEffectPlayer::Spawn_Projectile(const EFFECT_DESC* pDesc, const string& str
 	Instance.fSpeed = pProjectile->tProjectile.fSpeed;
 	Instance.fLife = pProjectile->tProjectile.fLife;
 	m_Instances.push_back(Instance);
+	Play_EffectSound(pDesc, vPosition);
 
 	Spawn_Parts(pDesc, vPosition, fDir);
 }
@@ -54,6 +67,8 @@ void CEffectPlayer::Spawn_Parts(const EFFECT_DESC* pDesc, const float3_t& vPosit
 		Instance.vAnchor = float3_t(vPosition.x + Part.vOffset.x * fDir, vPosition.y + Part.vOffset.y, vPosition.z + Part.vOffset.z);
 		Instance.fTime = -Part.fDelay;
 		Update_Orbit(Instance);
+		if (Instance.fTime >= 0.f)
+			Play_EffectSound(Part.pDesc, Instance.vPosition);
 		m_Instances.push_back(Instance);
 	}
 }
@@ -91,7 +106,11 @@ void CEffectPlayer::Update(f32_t fTimeDelta)
 {
 	for (auto& Instance : m_Instances)
 	{
+		/* 하위 이펙트는 delay만큼 음수 시간에서 시작 → 0을 넘는 순간(보이기 시작) 소리 */
+		const bool_t isWaiting = Instance.fTime < 0.f;
 		Instance.fTime += fTimeDelta;
+		if (isWaiting && Instance.fTime >= 0.f)
+			Play_EffectSound(Instance.pDesc, Instance.vPosition);
 
 		/* 투사체: 바라보는 방향으로 날아간다 (높이·깊이는 그대로) */
 		if (Instance.Is_Projectile())

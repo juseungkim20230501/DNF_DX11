@@ -33,6 +33,7 @@ void CActor::Late_Update(f32_t fTimeDelta)
 
 	/* 떨림은 히트스톱과 따로 줄어든다 (쿨타임 거절 떨림은 시뮬레이션을 멈추지 않는다) */
 	m_fJitterTime = max(0.f, m_fJitterTime - fTimeDelta);
+	m_fVoiceTime = max(0.f, m_fVoiceTime - fTimeDelta);
 	m_fFreezeElapsed += fTimeDelta;
 	m_fBlackoutTime = max(0.f, m_fBlackoutTime - fTimeDelta);
 
@@ -250,8 +251,11 @@ void CActor::Take_Hit(const HIT_REACTION& tReaction)
 	if (!Is_Hittable())
 		return;
 
+	const bool_t wasAlive = Is_Alive();
 	m_iHP = max(0, m_iHP - tReaction.iDamage);
 	const bool_t isLethal = !Is_Alive();
+	if (wasAlive)
+		Play_Voice(isLethal ? m_tSounds.strDie : m_tSounds.strHurt, isLethal);
 
 	Apply_HitStop(tReaction.fHitStop);
 
@@ -310,6 +314,30 @@ bool_t CActor::Update_HitReaction(f32_t fTimeDelta)
 	return isActive;
 }
 
+void CActor::ACTOR_SOUNDS::Read(const json_t& Json)
+{
+	if (!Json.contains("sounds") || !Json["sounds"].is_object())
+		return;
+	const json_t& Sounds = Json["sounds"];
+	strHit = Sounds.value("hit", strHit);
+	strHurt = Sounds.value("hurt", strHurt);
+	strDie = Sounds.value("die", strDie);
+}
+
+void CActor::Play_SoundHere(const string& strTag, f32_t fVolume) const
+{
+	if (!strTag.empty())
+		CGameInstance::Get().Play_Sound_At(strTag, Get_Position().x, fVolume);
+}
+
+void CActor::Play_Voice(const string& strTag, bool_t isForce)
+{
+	if (strTag.empty() || (!isForce && m_fVoiceTime > 0.f))
+		return;
+	m_fVoiceTime = VOICE_INTERVAL;
+	Play_SoundHere(strTag);
+}
+
 void CActor::Revive()
 {
 	m_iHP = m_iMaxHP;
@@ -332,6 +360,7 @@ void CActor::Set_Action(const string& strName, const ACTION_DESC* pDesc)
 	m_HitRecords.clear();		/* 새 동작 = 새로 맞힐 수 있다 (콤보 다음 타가 같은 대상을 다시 때림) */
 	m_EffectSpawned.assign(pDesc ? pDesc->Effects.size() : 0, false);
 	m_ProjectileSpawned.assign(pDesc ? pDesc->Projectiles.size() : 0, false);
+	m_SoundSpawned.assign(pDesc ? pDesc->Sounds.size() : 0, false);
 
 	/* 버프를 거는 동작: 있으면 시간만 다시 채우고 개수는 유지 */
 	if (pDesc && !pDesc->tBuff.strName.empty())
@@ -437,6 +466,18 @@ void CActor::Spawn_ActionEffects()
 			m_fShakeStrength = pEffect->fShakeStrength;
 			m_fShakeTime = pEffect->fShakeTime;
 		}
+	}
+
+	/* 소리: 같은 시점 규칙 (휘두르는 소리·기합). 원격 플레이어·꼭두각시 몬스터도 같은 함수라 자동으로 들린다 */
+	for (size_t i = 0; i < m_pAction->Sounds.size() && i < m_SoundSpawned.size(); ++i)
+	{
+		const EFFECT_REF& Ref = m_pAction->Sounds[i];
+		if (m_SoundSpawned[i] || fClipTime < m_pAnimatorCom->Get_FrameStartTime(Ref.iFrame) + Ref.fDelay)
+			continue;
+
+		m_SoundSpawned[i] = true;
+		if (Ref.strBuff.empty() || Find_Buff(Ref.strBuff))
+			Play_SoundHere(Ref.strName);
 	}
 
 	/* 투사체: 같은 방식으로 시점에 도달하면 발밑에서 쏜다 (그림 기준점이 발밑 → 날아가는 높이는 기준점으로 정함) */
@@ -590,6 +631,9 @@ void CActor::Check_ProjectileHits(const vector<shared_ptr<CActor>>& Targets, vec
 void CActor::Apply_NetStatus(int32_t iHP, f32_t fFreeze, f32_t fBlackout, const EFFECT_DESC* pBack, const EFFECT_DESC* pFront,
 	const EFFECT_DESC* pBreak, const string& strFreezeEffect)
 {
+	/* 꼭두각시: 맞은 것은 HP가 줄어든 것으로 안다 (내가 예측해서 이미 소리를 냈으면 목소리 간격에 걸려 안 겹침) */
+	if (Is_Alive() && iHP < m_iHP)
+		Play_Voice(iHP <= 0 ? m_tSounds.strDie : m_tSounds.strHurt, iHP <= 0);
 	m_iHP = iHP;
 	m_fBlackoutTime = fBlackout;
 

@@ -179,6 +179,8 @@ static void Parse_Room(const json_t& Json, FIELD_ROOM& Out)
 
 	if (Json.contains("gate"))
 		Out.hasGate = Json_ReadArray(Json["gate"], "box", Out.fGateBox, 4);
+
+	Out.strBGM = Json.value("bgm", Out.strBGM);
 }
 
 HRESULT Client::Load_FieldData(LEVEL eLevel, FIELD_DATA& Out)

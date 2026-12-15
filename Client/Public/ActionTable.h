@@ -35,6 +35,7 @@ typedef struct tagHitDesc
 	f32_t fInterval = {};			/* 투사체 다단히트: 같은 대상을 이 간격(초)마다 다시 맞힌다 (0 = 한 번) */
 	vector<string> HitFx;			/* 맞은 자리에 뜨는 피격 이펙트 (hit_effects.json 이름. 끝 번호 없이 쓰면 이름1·2·3 중 랜덤).
 									   비어 있으면 기본(작은 베기 + 작은 타격), "none"이면 없음 */
+	string strHitSound;				/* 맞힌 소리 (sounds.json 태그). 비어 있으면 때린 캐릭터의 기본 소리, "none"이면 없음 */
 } HIT_DESC;
 
 /* 동작 중 이펙트 하나: 클립 안 iFrame에 도달하면 이펙트(<직업>_effects.json 이름)를 그 자리에 만든다 */
@@ -94,6 +95,8 @@ typedef struct tagActionDesc
 	vector<EFFECT_REF> Effects;
 	/* 쏘는 투사체 목록 (name = 동작 표의 투사체 항목 이름) */
 	vector<EFFECT_REF> Projectiles;
+	/* 소리 목록 (name = sounds.json 태그, 이펙트와 같은 시점 규칙). 휘두르는 소리·기합 */
+	vector<EFFECT_REF> Sounds;
 	/* 이 항목 자체가 투사체일 때 */
 	PROJECTILE_DESC tProjectile;
 

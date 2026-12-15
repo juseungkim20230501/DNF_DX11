@@ -8,6 +8,8 @@
 #include "Object_Manager.h"
 #include "Renderer.h"
 #include "PipeLine.h"
+#include "NetClient.h"
+#include "Sound_Manager.h"
 
 CGameInstance::CGameInstance()
 {
@@ -72,6 +74,10 @@ HRESULT CGameInstance::Initialize_Engine(const ENGINE_DESC& EngineDesc, ComPtr<I
 	if (!m_pNetClient)
 		return E_FAIL;
 
+	m_pSound_Manager = CSound_Manager::Create();
+	if (!m_pSound_Manager)
+		return E_FAIL;
+
 	return S_OK;
 }
 
@@ -87,6 +93,9 @@ void CGameInstance::Update_Engine(f32_t fTimeDelta)
 	m_pObject_Manager->Late_Update(fTimeDelta);
 
 	m_pLevel_Manager->Update(fTimeDelta);
+
+	/* 이번 프레임에 요청된 소리·배경음 페이드를 FMOD에 반영 */
+	m_pSound_Manager->Update(fTimeDelta);
 }
 
 HRESULT CGameInstance::Render_Begin(const float4_t* pClearColor)
@@ -337,15 +346,76 @@ void CGameInstance::Net_PopPackets(vector<NET_PACKET>& Out)
 	m_pNetClient->Pop_Packets(Out);
 }
 
-CNetClient::STATE CGameInstance::Get_NetState() const
+NET_STATE CGameInstance::Get_NetState() const
 {
-	return m_pNetClient ? m_pNetClient->Get_State() : CNetClient::STATE::IDLE;
+	return m_pNetClient ? m_pNetClient->Get_State() : NET_STATE::IDLE;
+}
+
+HRESULT CGameInstance::Load_SoundBank(const wstring_t& strJsonPath, const string& strFolder)
+{
+	return m_pSound_Manager->Load_SoundBank(strJsonPath, strFolder);
+}
+
+bool_t CGameInstance::Has_Sound(const string& strTag) const
+{
+	return m_pSound_Manager->Has_Sound(strTag);
+}
+
+void CGameInstance::Play_Sound(const string& strTag, f32_t fVolume, f32_t fPan)
+{
+	m_pSound_Manager->Play_Sound(strTag, fVolume, fPan);
+}
+
+void CGameInstance::Play_Sound_At(const string& strTag, f32_t fWorldX, f32_t fVolume)
+{
+	/* 카메라 위치 = 보이는 화면 왼쪽 끝 (VIEW = 평행이동 -x) */
+	constexpr f32_t MAX_PAN = 0.7f;			/* 끝까지 한쪽으로 몰면 어색해서 조금 남긴다 */
+	const f32_t fHalf = max(1.f, Get_PixelScreenSize().x * 0.5f);
+	const f32_t fOffset = (fWorldX - (Get_CamPosition()->x + fHalf)) / fHalf;	/* 화면 끝 = ±1 */
+	const f32_t fOutside = max(0.f, fabsf(fOffset) - 1.f);					/* 화면 밖으로 나간 정도 */
+	m_pSound_Manager->Play_Sound(strTag, fVolume * max(0.3f, 1.f - fOutside), clamp(fOffset, -1.f, 1.f) * MAX_PAN);
+}
+
+void CGameInstance::Stop_Sound(const string& strTag)
+{
+	m_pSound_Manager->Stop_Sound(strTag);
+}
+
+void CGameInstance::Play_BGM(const string& strTag, f32_t fFadeTime)
+{
+	m_pSound_Manager->Play_BGM(strTag, fFadeTime);
+}
+
+void CGameInstance::Stop_BGM(f32_t fFadeTime)
+{
+	m_pSound_Manager->Stop_BGM(fFadeTime);
+}
+
+void CGameInstance::Stop_All_Sounds()
+{
+	m_pSound_Manager->Stop_All_Sounds();
+}
+
+void CGameInstance::Set_SoundVolume(SOUND_GROUP eGroup, f32_t fVolume)
+{
+	m_pSound_Manager->Set_Volume(eGroup, fVolume);
+}
+
+f32_t CGameInstance::Get_SoundVolume(SOUND_GROUP eGroup) const
+{
+	return m_pSound_Manager->Get_Volume(eGroup);
+}
+
+uint32_t CGameInstance::Get_NumPlayingSounds() const
+{
+	return m_pSound_Manager->Get_NumPlaying();
 }
 
 void CGameInstance::Release_Engine()
 {
 	/* 네트워크 먼저: 수신 스레드를 끝내고(join) 나서 나머지를 정리한다 */
 	m_pNetClient.reset();
+	m_pSound_Manager.reset();
 	m_pPipeLine.reset();
 	m_pRenderer.reset();
 	m_pObject_Manager.reset();

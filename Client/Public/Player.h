@@ -129,7 +129,8 @@ protected:
 	bool_t Is_OnGround() const { return STATE::JUMP != m_eState && m_fVelocityZ == 0.f && Get_Position().z <= 0.f; }
 
 protected:
-	static constexpr int32_t MAX_HP = { 1000 };			/* 직업 데이터로 옮길 예정 */
+	int32_t m_iJobMaxHP = { 1000 };						/* <직업>.json "max_hp" (원본이 읽고 복제본이 복사) */
+	string m_strJumpVoice, m_strCooltimeVoice;	/* <직업>.json "sounds" jump / cooltime */
 	static constexpr f32_t COOLDOWN_JITTER_TIME = { 0.15f };	/* 쿨타임 중인 스킬을 눌렀을 때 떠는 시간 */
 	static constexpr f32_t WALK_SPEED_X = { 200.f };
 	static constexpr f32_t DASH_SPEED_X = { 400.f };

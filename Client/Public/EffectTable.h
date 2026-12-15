@@ -50,6 +50,7 @@ typedef struct tagEffectDesc
 	f32_t fShakeStrength = {};				/* 생길 때 카메라 흔들림 세기(px)·시간(초). 0이면 없음 */
 	f32_t fShakeTime = {};
 	vector<EFFECT_PART> Parts;				/* 같이 생기는 하위 이펙트들 (그림 없이 parts만 있는 이펙트도 된다) */
+	string strSound;						/* 보이기 시작할 때 나는 소리 (sounds.json 태그). 하위 이펙트면 delay가 지나 보이는 순간 */
 
 	f32_t Get_Duration() const;				/* 가장 긴 레이어 길이 (초) */
 } EFFECT_DESC;

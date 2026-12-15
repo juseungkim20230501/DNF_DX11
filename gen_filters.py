@@ -49,6 +49,8 @@ ENGINE_RULES = [
     (r"JsonUtil", r"02. Utility\07. Data"),
     (r"NetClient|SocketUtil", r"01. System\02. Network"),
     (r"MessageQueue|PacketAssembler", r"01. System\02. Network\Common"),
+    (r"Sound_Manager", r"01. System\03. Sound"),
+    (r"fmod.*", r"96. ThirdPartyLib\FMOD"),
     (r"Engine_.*", r"99. Defines"),
     (r"Shader_.*|Engine_Shader_Defines", r"03. ShaderFiles"),
 ]

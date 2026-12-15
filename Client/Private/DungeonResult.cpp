@@ -80,6 +80,7 @@ void CDungeonResult::Open(const CNetSync::DUNGEON_RESULT& Mine, f32_t fShowTime)
 	Add_Result(Mine);
 	Set_Visible(true);
 	Ignore_CurrentClick();
+	CGameInstance::Get().Play_Sound("ui_result");
 }
 
 void CDungeonResult::Add_Result(const CNetSync::DUNGEON_RESULT& Result)
@@ -101,6 +102,9 @@ void CDungeonResult::Update(f32_t fTimeDelta)
 	if (!Is_Visible() || m_isDone)
 		return;
 
+	/* 메달이 찍히는 순간 소리 */
+	if (m_fTime < GRADE_SHOW_TIME && m_fTime + fTimeDelta >= GRADE_SHOW_TIME)
+		CGameInstance::Get().Play_Sound("ui_rank");
 	m_fTime += fTimeDelta;
 
 	/* 메달이 찍힌 뒤에만 넘길 수 있다 (바로 넘어가 결과를 못 보는 것 방지) */

@@ -63,6 +63,7 @@ typedef struct tagFieldRoom
 	float3_t vStart = { 100.f, 505.f, 0.f };	/* 이 방에 들어왔을 때 시작 위치 (첫 방은 레벨 "spawns") */
 	bool_t hasGate = { false };					/* 다음 방 게이트가 있나 (마지막 방은 없음 → 다 잡으면 던전 클리어) */
 	f32_t fGateBox[4] = {};						/* 게이트 바닥 영역 [왼쪽, 위(y), 오른쪽, 아래(y)]. 파티원 전원의 발이 이 안이면 다음 방 */
+	string strBGM;								/* 배경음 (sounds.json 태그). 방은 위에서 물려받고 적으면 바뀜 (마지막 방 = 보스 곡) */
 } FIELD_ROOM;
 
 /* 네트워크에서 이 레벨을 누구와 같이 쓰나 (인스턴스 번호 규칙은 Packet.h PARTY_INSTANCE_BASE 위 설명) */

@@ -5,6 +5,7 @@
 #include "ActionTable.h"
 #include "HitReaction.h"
 #include "EffectPlayer.h"
+#include "JsonUtil.h"
 
 NS_BEGIN(Engine)
 class CSpriteSheet;
@@ -162,6 +163,18 @@ private:
 	void Check_ProjectileHits(const vector<shared_ptr<CActor>>& Targets, vector<HIT_EVENT>& Out);
 public:
 
+	/* ---- 소리 (sounds.json 태그). 캐릭터 종류 데이터의 "sounds" ---- */
+	typedef struct tagActorSounds
+	{
+		string strHit;		/* 이 캐릭터가 때렸을 때 기본 소리 (hit 데이터 hit_sound가 없으면) */
+		string strHurt;		/* 맞았을 때 목소리 */
+		string strDie;		/* 쓰러질 때 목소리 */
+		void Read(const json_t& Json);	/* {"hit", "hurt", "die"} */
+	} ACTOR_SOUNDS;
+	const string& Get_HitSound() const { return m_tSounds.strHit; }
+	/* 내 위치에서 소리 (화면 좌우 팬) */
+	void Play_SoundHere(const string& strTag, f32_t fVolume = 1.f) const;
+
 	/* ---- 이펙트 (동작 데이터의 effects → 지정 프레임에 생성) ---- */
 	CEffectTable& Get_EffectTable() { return *m_pEffectTable; }		/* ImGui 에디터용 */
 	uint32_t Get_NumEffects() const { return m_Effects.Get_NumInstances(); }
@@ -238,6 +251,12 @@ protected:
 	CEffectPlayer m_Effects;
 	vector<bool_t> m_EffectSpawned;						/* 지금 동작의 이펙트별로 이미 만들었는가 */
 	vector<bool_t> m_ProjectileSpawned;					/* 지금 동작의 투사체별로 이미 쐈는가 */
+	vector<bool_t> m_SoundSpawned;						/* 지금 동작의 소리별로 이미 냈는가 */
+	ACTOR_SOUNDS m_tSounds;								/* 원본이 데이터에서 읽고 복제본이 복사해 씀 */
+	f32_t m_fVoiceTime = {};							/* 목소리 사이 최소 간격 (연타에 맞을 때 목소리가 겹쳐 시끄럽지 않게) */
+	static constexpr f32_t VOICE_INTERVAL = { 0.45f };
+	/* 목소리: 간격 안이면 무시 (쓰러지는 목소리는 항상) */
+	void Play_Voice(const string& strTag, bool_t isForce = false);
 	f32_t m_fShakeStrength = {}, m_fShakeTime = {};		/* 레벨이 가져갈 카메라 흔들림 요청 */
 
 protected:

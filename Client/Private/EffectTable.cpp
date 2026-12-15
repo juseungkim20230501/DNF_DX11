@@ -112,6 +112,7 @@ HRESULT CEffectTable::Load(const wstring_t& strDataPath, uint32_t iSheetLevel, c
 			}
 		}
 		Desc.isGround = Item.value("ground", false);
+		Desc.strSound = Item.value("sound", string());
 		f32_t fShake[2] = { Desc.fShakeStrength, Desc.fShakeTime };
 		if (Json_ReadRange(Item, "shake", fShake))
 		{
@@ -191,6 +192,8 @@ HRESULT CEffectTable::Save() const
 			Item["ground"] = true;
 		if (Desc.fShakeStrength > 0.f)
 			Item["shake"] = { Desc.fShakeStrength, Desc.fShakeTime };
+		if (!Desc.strSound.empty())
+			Item["sound"] = Desc.strSound;
 
 		ordered_json_t Layers = ordered_json_t::array();
 		for (auto& Layer : Desc.Layers)

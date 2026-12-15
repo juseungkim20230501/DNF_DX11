@@ -26,14 +26,7 @@ NS_BEGIN(Engine)
 class ENGINE_DLL CNetClient final
 {
 public:
-	enum class STATE : uint8_t
-	{
-		IDLE,				/* 연결 안 함 */
-		CONNECTING,			/* 수신 스레드가 접속 시도 중 */
-		CONNECTED,
-		CONNECT_FAILED,		/* 서버 없음·시간 초과 → 오프라인으로 계속 */
-		DISCONNECTED,		/* 연결됐다가 끊김(서버 종료 등) */
-	};
+	using STATE = NET_STATE;		/* 정의는 Engine_Enum.h */
 
 private:
 	CNetClient();
