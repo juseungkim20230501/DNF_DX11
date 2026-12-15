@@ -3,9 +3,9 @@
 #include "Client_Defines.h"
 #include "Level.h"
 #include "FieldData.h"
-#include "NetSync.h"
-#include "Actor.h"
-#include <deque>
+#include "FieldActors.h"
+#include "FieldNetwork.h"
+#include "CombatResolver.h"
 
 NS_BEGIN(Client)
 
@@ -41,30 +41,22 @@ private:
 	shared_ptr<class CDungeonSelect> m_pDungeonSelect = { nullptr };
 	shared_ptr<class CDamageFont> m_pDamageFont = { nullptr };	/* 맞을 때마다 숫자를 넣는다 */
 	shared_ptr<class CHitEffect> m_pHitEffect = { nullptr };	/* 맞을 때마다 피격 이펙트를 넣는다 */
-	shared_ptr<class CHud> m_pHud = { nullptr };
+	shared_ptr<class CHud> m_pHud = { nullptr };				/* 내 HP·퀵슬롯 (모든 필드 레벨) */
 	shared_ptr<class CMonsterHud> m_pMonsterHud = { nullptr };	/* 내가 때린 몬스터 HP (화면 위) */
-	shared_ptr<class CDungeonResult> m_pResult = { nullptr };	/* 던전 결과창 (몬스터가 있는 레벨만) */				/* 내 HP·퀵슬롯 (모든 필드 레벨) */
+	shared_ptr<class CDungeonResult> m_pResult = { nullptr };	/* 던전 결과창 (몬스터가 있는 레벨만) */
 	shared_ptr<class CPartyUI> m_pPartyUI = { nullptr };		/* 이름표·초대 메뉴·초대 창·파티 알림 (모든 필드 레벨) */
 	bool_t m_isPortalUILocked = { false };
 	bool_t m_isCleared = { false };
 	f32_t m_fClearTimer = {};				/* 클리어 후 돌아가기까지 남은 시간 */
-	/* 결과창 기록 (내 것만. 파티원 것은 각자 보낸 DUNGEON_RESULT로) */
-	f32_t m_fPlayTime = {};
-	uint32_t m_iDealtDamage = {}, m_iDealtHits = {}, m_iTakenDamage = {};
+	f32_t m_fPlayTime = {};					/* 결과창 기록: 플레이 시간 (데미지·히트는 m_Combat) */
 	static constexpr f32_t NAME_TAG_GAP = { 6.f };			/* 머리끝과 이름표 글자 아랫면 사이 */
 	static constexpr f32_t CLEAR_RETURN_TIME = { 10.f };	/* 결과창을 보여 주는 최대 시간 (Enter로 먼저 닫을 수 있음) */
 
 	f32_t m_fTimeDelta = {};
-	/* 같은 방의 플레이어들. [m_iLocalPlayer]만 키보드를 읽는다. 나머지는 원격(네트워크로 받은 위치를 그대로 보여 줌) */
-	vector<shared_ptr<class CPlayer>> m_Players;
-	vector<shared_ptr<class CActor>> m_Monsters;
-	vector<shared_ptr<class CActor>> m_PlayerActors;	/* 몬스터 AI가 노리는 대상 (m_Players와 같은 객체) */
-
-	/* 판정 확인용: 맞은 액터별 피격 박스 깜빡임 남은 시간, 최근 판정 로그 */
-	map<const class CActor*, f32_t> m_HitFlash;
-	deque<string> m_HitLog;
-	uint32_t m_iHitCount = {};
-	uint32_t m_iLocalPlayer = {};
+	/* 이 방의 캐릭터 목록 + 그 목록을 같이 쓰는 모듈 (판정 적용, 네트워크 동기화) */
+	FIELD_ACTORS m_Actors;
+	CFieldNetwork m_Network;
+	CCombatResolver m_Combat;
 	uint32_t m_iSelectedPlayer = {};		/* ImGui 패널이 보는 플레이어 */
 
 	bool_t m_isSkillEnabled = { true };		/* 방 규칙: 마을 false, 던전 true (레벨 데이터 "skills", Debug 창에서 바꿀 수 있음) */
@@ -84,18 +76,7 @@ private:
 	HRESULT Ready_Layer_Player(const wstring_t& strLayerTag);
 	shared_ptr<class CPlayer> Add_Player(bool_t isLocal, uint32_t iPlayerID, const float3_t& vPosition, f32_t fDir);
 
-private: /* 네트워크 */
-	void Sync_RemotePlayers();
-	void Send_LocalState();
-	void Sync_Monsters();				/* 방장 판단, 방장이 아니면 받은 몬스터 상태 적용 */
-	void Send_MonsterState();			/* 방장: 몬스터 상태 보내기 */
-	void Add_NetHitEvents(vector<CActor::HIT_EVENT>& Events);	/* 방장: 받은 HIT → 판정 결과 목록에 넣기 */
-	shared_ptr<class CMonster> Find_NetMonster(uint8_t iID) const;
-	bool_t m_isMonsterHost = { true };	/* 오프라인·혼자면 항상 true */
-	vector<CNetSync::MONSTER_POSE> m_MonsterPoses;	/* 프레임마다 재사용 */
-
 private:
-	void Check_Hits(f32_t fTimeDelta);
 	void Remove_DeadMonsters();
 	void Check_Portals();
 	void Check_DungeonEnter();			/* 서버가 보낸 던전 입장(파티장이 들어감) → 같이 이동 */
@@ -104,6 +85,7 @@ private:
 
 #ifdef USE_IMGUI
 	/* 개발 도구 (Level_Field_Debug.cpp, Debug 구성만) */
+	void Update_DebugTitle();			/* 창 제목에 상태 (자동 테스트가 읽음) */
 	void Render_Panel_Debug();
 	void Render_Panel_Animation();
 	void Render_Panel_QuickSlot();

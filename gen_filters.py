@@ -58,6 +58,7 @@ CLIENT_RULES = [
     (r"Packet", r"00. MainApp\Network\Packet"),
     (r"Level_Field|FieldData", r"01. Levels\Field"),
     (r"Level_Field_Debug", r"01. Levels\Field\Debug"),
+    (r"FieldActors|FieldNetwork|CombatResolver", r"01. Levels\Field"),
     (r"Level_Loading", r"01. Levels\Loading"),
     (r"Loader", r"01. Levels\Loading\Loader"),
     (r"Actor", r"02. GameObjects\Actor"),

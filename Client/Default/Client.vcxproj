@@ -18,6 +18,9 @@
     <ClCompile Include="..\Private\HitReaction.cpp" />
     <ClCompile Include="..\Private\BackGround.cpp" />
     <ClCompile Include="..\Private\Camera_Player.cpp" />
+    <ClCompile Include="..\Private\CombatResolver.cpp" />
+    <ClCompile Include="..\Private\FieldActors.cpp" />
+    <ClCompile Include="..\Private\FieldNetwork.cpp" />
     <ClCompile Include="..\Private\DamageFont.cpp" />
     <ClCompile Include="..\Private\HitEffect.cpp" />
     <ClCompile Include="..\Private\DeathBurst.cpp" />
@@ -69,6 +72,9 @@
     <ClInclude Include="..\Public\HitReaction.h" />
     <ClInclude Include="..\Public\BackGround.h" />
     <ClInclude Include="..\Public\Camera_Player.h" />
+    <ClInclude Include="..\Public\CombatResolver.h" />
+    <ClInclude Include="..\Public\FieldActors.h" />
+    <ClInclude Include="..\Public\FieldNetwork.h" />
     <ClInclude Include="..\Public\DamageFont.h" />
     <ClInclude Include="..\Public\HitEffect.h" />
     <ClInclude Include="..\Public\DeathBurst.h" />

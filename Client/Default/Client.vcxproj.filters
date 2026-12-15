@@ -105,6 +105,15 @@
     <ClInclude Include="..\Public\Camera_Player.h">
       <Filter>02. GameObjects\Camera</Filter>
     </ClInclude>
+    <ClInclude Include="..\Public\CombatResolver.h">
+      <Filter>01. Levels\Field</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\FieldActors.h">
+      <Filter>01. Levels\Field</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\FieldNetwork.h">
+      <Filter>01. Levels\Field</Filter>
+    </ClInclude>
     <ClInclude Include="..\Public\DamageFont.h">
       <Filter>02. GameObjects\Effect</Filter>
     </ClInclude>
@@ -229,6 +238,15 @@
     </ClCompile>
     <ClCompile Include="..\Private\Camera_Player.cpp">
       <Filter>02. GameObjects\Camera</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\CombatResolver.cpp">
+      <Filter>01. Levels\Field</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\FieldActors.cpp">
+      <Filter>01. Levels\Field</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\FieldNetwork.cpp">
+      <Filter>01. Levels\Field</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\DamageFont.cpp">
       <Filter>02. GameObjects\Effect</Filter>

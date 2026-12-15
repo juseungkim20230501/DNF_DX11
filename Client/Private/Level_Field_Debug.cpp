@@ -43,6 +43,51 @@ static bool_t Render_HitReactionText(const CActor& Actor)
 	return true;
 }
 
+void CLevel_Field::Update_DebugTitle()
+{
+	/* 자동 테스트가 창 제목으로 레벨·로컬 플레이어 위치를 확인한다 */
+	/* 디버그: 레벨 시작 후 가장 길었던 프레임 시간 (멈춤 확인용) */
+	static f32_t s_fMaxDelta = 0.f, s_fWindow = 0.f, s_fShown = 0.f;
+	s_fMaxDelta = max(s_fMaxDelta, m_fTimeDelta);
+	if ((s_fWindow += m_fTimeDelta) >= 1.f)		/* 1초마다 새로 잼 */
+	{
+		s_fShown = s_fMaxDelta;
+		s_fMaxDelta = 0.f;
+		s_fWindow = 0.f;
+	}
+	s_fShown = max(s_fShown, s_fMaxDelta);
+	string strTitle = string("DNF - ") + Get_LevelName(m_eLevel) + ":" + to_string(CNetSync::Get().Get_Place().iInstance) + " dtmax" + to_string(static_cast<int32_t>(s_fShown * 1000.f)) + "ms";
+	if (m_Actors.iLocalPlayer < m_Actors.Players.size())
+	{
+		const float3_t vPos = m_Actors.Players[m_Actors.iLocalPlayer]->Get_Position();
+		strTitle += " (" + to_string(static_cast<int32_t>(vPos.x)) + ", " + to_string(static_cast<int32_t>(vPos.y)) + ")";
+		strTitle += " cam " + to_string(static_cast<int32_t>(m_pCamera->Get_Camera().Get_SnappedPos().x));
+	}
+	if (CNetSync::Get().Is_Online())
+		strTitle += " net #" + to_string(CNetSync::Get().Get_MyID()) + " +" + to_string(CNetSync::Get().Get_Members().size());
+	if (CNetSync::Get().Is_InParty())
+		strTitle += " party" + to_string(CNetSync::Get().Get_PartyID()) + " lead#" + to_string(CNetSync::Get().Get_PartyLeaderID()) + " n" + to_string(CNetSync::Get().Get_PartyMembers().size());
+	if (m_Actors.iLocalPlayer < m_Actors.Players.size())
+		strTitle += " me:" + m_Actors.Players[m_Actors.iLocalPlayer]->Get_Animator()->Get_ClipName() + "#" + to_string(m_Actors.Players[m_Actors.iLocalPlayer]->Get_Animator()->Get_Frame())
+			+ (m_Actors.Players[m_Actors.iLocalPlayer]->Is_HitStopped() ? " STOP" : "");
+	strTitle += m_Network.Is_MonsterHost() ? " HOST" : " PUPPET";
+	for (auto& pActor : m_Actors.Monsters)		/* 몬스터 (자동 테스트가 두 창을 비교) */
+	{
+		auto pMonster = static_pointer_cast<CMonster>(pActor);
+		strTitle += " m" + to_string(pMonster->Get_NetID()) + "(" + to_string(static_cast<int32_t>(pMonster->Get_Position().x)) + " hp" + to_string(pMonster->Get_HP())
+			+ " " + pMonster->Get_Animator()->Get_ClipName() + (pMonster->Is_Frozen() ? " ICE" : "") + (pMonster->Is_Predicting() ? " PRED" : "") + " z" + to_string(static_cast<int32_t>(pMonster->Get_Position().z)) + ")";
+	}
+	for (auto& pPlayer : m_Actors.Players)		/* 원격 캐릭터 위치 (자동 테스트가 상대 창의 내 위치와 비교) */
+	{
+		if (pPlayer->Is_Local())
+			continue;
+		const float3_t vPos = pPlayer->Get_Position();
+		strTitle += " | #" + to_string(pPlayer->Get_PlayerID()) + " (" + to_string(static_cast<int32_t>(vPos.x)) + ", " + to_string(static_cast<int32_t>(vPos.y)) + ") " + pPlayer->Get_Animator()->Get_ClipName()
+			+ " [" + pPlayer->Get_ActionName() + "] fx" + to_string(pPlayer->Get_NumEffects()) + " buff" + to_string(pPlayer->Get_Buffs().size());
+	}
+	SetWindowTextA(g_hWnd, strTitle.c_str());
+}
+
 void CLevel_Field::Render_Panel_Debug()
 {
 	ImGui::SetNextWindowPos(ImVec2(10.f, 10.f), ImGuiCond_FirstUseEver);
@@ -59,7 +104,7 @@ void CLevel_Field::Render_Panel_Debug()
 	ImGui::SeparatorText("Room");
 	if (ImGui::Checkbox("Skill Enabled (Dungeon)", &m_isSkillEnabled))
 	{
-		for (auto& pPlayer : m_Players)
+		for (auto& pPlayer : m_Actors.Players)
 			pPlayer->Set_SkillEnabled(m_isSkillEnabled);
 	}
 
@@ -73,12 +118,12 @@ void CLevel_Field::Render_Panel_Debug()
 			CActor::HURTBOX_DESC& tDesc = pSelected->Get_HurtBoxDesc();
 			ImGui::DragFloat4("Player W/D/H/OffX", &tDesc.fWidth, 0.5f, -200.f, 300.f, "%.0f");
 		}
-		if (!m_Monsters.empty())
+		if (!m_Actors.Monsters.empty())
 		{
-			CActor::HURTBOX_DESC tDesc = m_Monsters.front()->Get_HurtBoxDesc();
+			CActor::HURTBOX_DESC tDesc = m_Actors.Monsters.front()->Get_HurtBoxDesc();
 			if (ImGui::DragFloat4("Monster W/D/H/OffX", &tDesc.fWidth, 0.5f, -200.f, 300.f, "%.0f"))
 			{
-				for (auto& pMonster : m_Monsters)
+				for (auto& pMonster : m_Actors.Monsters)
 					pMonster->Get_HurtBoxDesc() = tDesc;
 			}
 		}
@@ -90,10 +135,10 @@ void CLevel_Field::Render_Panel_Debug()
 	ImGui::SameLine();
 	if (ImGui::SmallButton("Spawn Monsters"))		/* 테스트용: 처음 배치를 한 번 더 */
 		Ready_Layer_Monster(TEXT("Layer_Monster"));
-	ImGui::Text("Hits : %u", m_iHitCount);
-	for (size_t i = 0; i < m_Monsters.size(); ++i)
+	ImGui::Text("Hits : %u", m_Combat.Get_HitCount());
+	for (size_t i = 0; i < m_Actors.Monsters.size(); ++i)
 	{
-		auto pMonster = static_pointer_cast<CMonster>(m_Monsters[i]);
+		auto pMonster = static_pointer_cast<CMonster>(m_Actors.Monsters[i]);
 		const float3_t vMonsterPos = pMonster->Get_Position();
 		ImGui::Text("Monster %zu %s : HP %d/%d  x %.0f  z %.0f ", i, pMonster->Get_Name().c_str(), pMonster->Get_HP(), pMonster->Get_MaxHP(), vMonsterPos.x, vMonsterPos.z);
 		ImGui::SameLine();
@@ -109,14 +154,14 @@ void CLevel_Field::Render_Panel_Debug()
 				ImGui::TextDisabled("cd %.1f", pMonster->Get_Cooldown());
 		}
 	}
-	for (auto& strLog : m_HitLog)
+	for (auto& strLog : m_Combat.Get_HitLog())
 		ImGui::TextDisabled("%s", strLog.c_str());
 
 	ImGui::SeparatorText("Players");
-	for (uint32_t i = 0; i < m_Players.size(); ++i)
+	for (uint32_t i = 0; i < m_Actors.Players.size(); ++i)
 	{
 		static const char* pStateNames[] = { "IDLE", "WALK", "DASH", "JUMP", "ACTION" };
-		const shared_ptr<CPlayer>& pPlayer = m_Players[i];
+		const shared_ptr<CPlayer>& pPlayer = m_Actors.Players[i];
 		const float3_t vPosition = pPlayer->Get_Position();
 
 		char szLabel[64] = {};
@@ -345,7 +390,7 @@ void CLevel_Field::Render_Boxes()
 	const CAMERA2D& Camera = m_pCamera->Get_Camera();
 
 	/* 맞은 액터: 피격 박스를 잠깐 빨갛게 채운다 (판정 확인용) */
-	for (auto& [pActor, fFlash] : m_HitFlash)
+	for (auto& [pActor, fFlash] : m_Combat.Get_HitFlash())
 	{
 		const BOX3 Box = pActor->Get_HurtBox();
 		const uint32_t iAlpha = static_cast<uint32_t>(160.f * fFlash / 0.2f);
@@ -354,9 +399,9 @@ void CLevel_Field::Render_Boxes()
 	}
 
 	/* 피격 박스: 플레이어 하늘색, 몬스터 노란색 */
-	for (auto& pPlayer : m_Players)
+	for (auto& pPlayer : m_Actors.Players)
 		Draw_Box3(pDrawList, pPlayer->Get_HurtBox(), IM_COL32(80, 200, 255, 255), Camera);
-	for (auto& pMonster : m_Monsters)
+	for (auto& pMonster : m_Actors.Monsters)
 		Draw_Box3(pDrawList, pMonster->Get_HurtBox(), IM_COL32(255, 220, 60, 255), Camera);
 
 	/* 공격 박스: 켜진 hit은 빨간색. 미리보기 중에는 꺼진 hit도 흐리게 그려서 위치를 미리 맞출 수 있게 한다 */
@@ -386,9 +431,9 @@ void CLevel_Field::Render_Boxes()
 			}
 		}
 	};
-	for (auto& pPlayer : m_Players)
+	for (auto& pPlayer : m_Actors.Players)
 		Draw_HitBoxes(*pPlayer, pPlayer->Is_Preview());
-	for (auto& pMonster : m_Monsters)
+	for (auto& pMonster : m_Actors.Monsters)
 		Draw_HitBoxes(*pMonster, false);
 }
 
