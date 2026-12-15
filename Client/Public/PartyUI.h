@@ -10,7 +10,7 @@ NS_BEGIN(Client)
    - 다른 캐릭터 클릭 → 원작 우클릭 메뉴 칸 "파티초대" → 누르면 서버로 초대
    - 받은 초대 창: "OOO님이 파티에 초대했습니다" + [예] [아니오], 10초 뒤 자동 거절
    - 알림 문구: 거절됨·참가·탈퇴·해산 등 (화면 위쪽에 잠깐)
-   - 파티원 창: 화면 왼쪽 위 모서리부터 가로로 나를 뺀 파티원 (원작 partyframe 틀 + 얼굴 + 이름 + HP). 다른 장소에 있으면 흐리게
+   - 파티원 창: 화면 왼쪽 위 모서리부터 가로로 파티 전원(나 포함, 1번 = 파티장, 그다음 들어온 순서) (원작 partyframe 틀 + 얼굴 + 이름 + HP). 다른 장소에 있으면 흐리게
 
    무엇을 누를 수 있고 이름을 어디에 그릴지는 레벨이 매 프레임 알려 준다(Set_Targets) → 이 UI는 캐릭터·카메라를 모른다 */
 class CPartyUI final : public CUIObject
@@ -47,6 +47,8 @@ public:
 public:
 	/* 레벨이 매 프레임 (Update 전). isMenuEnabled = 이 레벨에서 초대 메뉴를 쓸 수 있나 (다른 창이 열려 있으면 false) */
 	void Set_Targets(vector<PICK_TARGET>&& Targets, vector<NAME_TAG>&& NameTags, bool_t isMenuEnabled);
+	/* 파티원 창의 내 칸 HP (내 HP는 네트워크로 받지 않으므로 레벨이 로컬 플레이어 값을 넣는다) */
+	void Set_MyHP(int32_t iHP, int32_t iMaxHP) { m_iMyHP = iHP; m_iMyMaxHP = iMaxHP; }
 	/* 마우스가 이 UI 위에 있거나 창이 떠 있음 → 레벨이 다른 클릭 처리를 하지 않게 */
 	bool_t Is_Busy() const { return m_iMenuTargetID != 0 || m_iInviteFromID != 0; }
 
@@ -74,6 +76,7 @@ private:
 	vector<PICK_TARGET>			m_Targets;
 	vector<NAME_TAG>			m_NameTags;
 	bool_t						m_isMenuEnabled = { false };
+	int32_t						m_iMyHP = { -1 }, m_iMyMaxHP = {};
 
 	/* 메뉴: 누른 캐릭터 번호(0 = 닫힘)와 메뉴 왼쪽 위 */
 	uint16_t					m_iMenuTargetID = { 0 };

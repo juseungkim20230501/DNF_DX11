@@ -398,6 +398,8 @@ void CLevel_Field::Update_PartyUI()
 		m_pHud->Set_Player(m_Actors.Get_LocalPlayer());
 	if (!m_pPartyUI)
 		return;
+	if (const shared_ptr<CPlayer> pLocal = m_Actors.Get_LocalPlayer())
+		m_pPartyUI->Set_MyHP(pLocal->Get_HP(), pLocal->Get_MaxHP());
 
 	CNetSync& Net = CNetSync::Get();
 	const float2_t vCam = m_pCamera->Get_Camera().Get_SnappedPos();		/* UI 픽셀 = 월드 - 카메라 (1배 렌더 타깃) */

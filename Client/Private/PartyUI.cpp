@@ -320,27 +320,37 @@ void CPartyUI::Render_PartyFrames() const
 	if (!Net.Is_InParty())
 		return;
 
-	uint32_t iRow = 0;
+	/* 원작과 같이 나를 포함한 파티 전원: 1번(맨 왼쪽) = 파티장, 그 옆은 들어온 순서.
+	   서버 목록이 이미 들어온 순서(파티장 = 초대한 사람 또는 승계된 가장 먼저 들어온 사람)지만, 파티장 칸은 명시적으로 맨 앞에 */
+	const uint16_t iLeaderID = Net.Get_PartyLeaderID();
+	vector<uint16_t> Order;
+	Order.reserve(Net.Get_PartyMembers().size());
+	Order.push_back(iLeaderID);
 	for (const uint16_t iID : Net.Get_PartyMembers())
-	{
-		if (iID == Net.Get_MyID())
-			continue;
+		if (iID != iLeaderID)
+			Order.push_back(iID);
 
-		const CNetSync::MEMBER* pMember = Net.Find_Member(iID);
-		const bool_t isHere = pMember && Net.Is_SamePlace(*pMember);
+	uint32_t iRow = 0;
+	for (const uint16_t iID : Order)
+	{
+		const bool_t isMe = (iID == Net.Get_MyID());
+		const CNetSync::MEMBER* pMember = isMe ? nullptr : Net.Find_Member(iID);
+		const bool_t isHere = isMe || (pMember && Net.Is_SamePlace(*pMember));
+		const int32_t iHP = isMe ? m_iMyHP : (pMember ? pMember->iHP : -1);
+		const int32_t iMaxHP = isMe ? m_iMyMaxHP : (pMember ? pMember->iMaxHP : 0);
 		const f32_t fAlpha = isHere ? 1.f : 0.55f;			/* 다른 장소(세리아 방 등)에 있으면 흐리게 */
 		const float4_t vDim(1.f, 1.f, 1.f, fAlpha);
 		const f32_t fX = PARTY_X + PARTY_PITCH_X * iRow++, fY = PARTY_Y;
 
-		Draw_Frame(*m_pFrameCom, iID == Net.Get_PartyLeaderID() ? FRAME_LEADER : FRAME_MEMBER, fX, fY, vDim);
+		Draw_Frame(*m_pFrameCom, iID == iLeaderID ? FRAME_LEADER : FRAME_MEMBER, fX, fY, vDim);
 		Draw_Frame(*m_pFaceCom, 0, fX + FACE_X, fY + FACE_Y, vDim);
 		Draw_Text(*m_pFontCom, Net.Get_Name(iID), fX + NAME_X, fY + NAME_Y, float4_t(1.f, 1.f, 1.f, fAlpha));
 
 		/* HP 막대: 뒤 어두운 빨강, 앞 빨강, 위 1px 밝게 */
 		Draw_Rect(float4_t(fX + BAR_L, fY + BAR_T, fX + BAR_R, fY + BAR_B), float4_t(0.22f, 0.04f, 0.04f, fAlpha));
-		if (pMember && pMember->iHP >= 0 && pMember->iMaxHP > 0)
+		if (iHP >= 0 && iMaxHP > 0)
 		{
-			const f32_t fRatio = clamp(static_cast<f32_t>(pMember->iHP) / pMember->iMaxHP, 0.f, 1.f);
+			const f32_t fRatio = clamp(static_cast<f32_t>(iHP) / iMaxHP, 0.f, 1.f);
 			const f32_t fRight = fX + BAR_L + roundf((BAR_R - BAR_L) * fRatio);
 			Draw_Rect(float4_t(fX + BAR_L, fY + BAR_T, fRight, fY + BAR_B), float4_t(0.85f, 0.14f, 0.12f, fAlpha));
 			Draw_Rect(float4_t(fX + BAR_L, fY + BAR_T, fRight, fY + BAR_T + 1.f), float4_t(1.f, 0.55f, 0.5f, fAlpha));
