@@ -41,9 +41,9 @@ public:
 public:
 	/* 직업 이름: 데이터 파일 키(quickslot.json, <직업>_actions.json)로도 쓴다 */
 	virtual const char* Get_JobName() const PURE;
-	const vector<string>& Get_SkillList() const { return m_ActionTable.Get_SkillList(); }
-	CActionTable& Get_ActionTable() { return m_ActionTable; }		/* ImGui 에디터용 */
-	virtual const ACTION_DESC* Find_Action(const string& strName) const override { return m_ActionTable.Find(strName); }
+	const vector<string>& Get_SkillList() const { return m_pActionTable->Get_SkillList(); }
+	CActionTable& Get_ActionTable() { return *m_pActionTable; }		/* ImGui 에디터용 */
+	virtual const ACTION_DESC* Find_Action(const string& strName) const override { return m_pActionTable->Find(strName); }
 	/* 누르고 있는 중인 동작의 경과 시간 (차지 중이 아니면 0) */
 	f32_t Get_ChargeTime() const { return m_fChargeTime; }
 
@@ -146,8 +146,8 @@ protected:
 	CQuickSlot m_QuickSlot;
 	bool_t m_isSkillEnabled = { true };
 
-	/* 동작 */
-	CActionTable m_ActionTable;
+	/* 동작 표: 직업 원본이 한 번 읽고 복제본(로컬·원격 플레이어)이 같이 쓴다 */
+	shared_ptr<CActionTable> m_pActionTable = { make_shared<CActionTable>() };
 	/* 지금 동작은 CActor::m_pAction (ACTION 상태일 때만) */
 	f32_t m_fBufferedTime[ETOUI(ACTION::END)];		/* 행동별 마지막으로 눌린 시각. 쓰면 -1 */
 	map<string, f32_t> m_Cooldowns;					/* 스킬 ID → 남은 시간 */

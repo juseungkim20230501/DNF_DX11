@@ -13,12 +13,9 @@ class CMonster final : public CActor
 public:
 	enum class STATE { IDLE, WALK, WANDER, ATTACK, END };
 
-	/* 생성 인자: 몬스터 종류 이름 = Sprites/<이름>/, Data/<이름>.json, Data/<이름>_actions.json */
-	typedef struct tagMonsterDesc : public CActor::ACTOR_DESC
-	{
-		string strName = { "goblin" };
-		uint32_t iLevel = {};			/* 몬스터 시트·애니메이터가 로드된 레벨 */
-	} MONSTER_DESC;
+	/* 생성 인자: 위치·방향만. 종류는 원본(프로토타입)이 정한다 = Prototype_GameObject_Monster_<이름> (Make_PrototypeTag) */
+	typedef CActor::ACTOR_DESC MONSTER_DESC;
+	static wstring_t Make_PrototypeTag(const string& strName) { return TEXT("Prototype_GameObject_Monster_") + To_Wide(strName); }
 
 	/* 몬스터 종류별 AI 값 (Resources/Data/<이름>.json). 공격 자체(클립·히트)는 <이름>_actions.json = 플레이어와 같은 형식 */
 	typedef struct tagMonsterData
@@ -60,8 +57,9 @@ public:
 	virtual ~CMonster();
 
 public:
-	virtual HRESULT Initialize_Prototype() override;
-	virtual const ACTION_DESC* Find_Action(const string& strName) const override { return m_Actions.Find(strName); }
+	/* 원본: 종류 이름 = Sprites/<이름>/, Data/<이름>.json·_actions.json·_effects.json. iLevel = 그 리소스가 로드된 레벨 */
+	HRESULT Initialize_Prototype(const string& strName, uint32_t iLevel);
+	virtual const ACTION_DESC* Find_Action(const string& strName) const override { return m_pActions->Find(strName); }
 	virtual HRESULT Initialize(void* pArg) override;
 	virtual void Update(f32_t fTimeDelta) override;
 
@@ -71,8 +69,6 @@ public:
 	void Set_Targets(const vector<shared_ptr<CActor>>* pTargets) { m_pTargets = pTargets; }
 	static void Set_AIEnabled(bool_t isEnabled) { s_isAIEnabled = isEnabled; }
 	static bool_t Is_AIEnabled() { return s_isAIEnabled; }
-	/* 로더용: 몬스터 데이터의 사망 파편 시트 이름 (없으면 빈 문자열) */
-	static string Read_DeathPieces(const string& strName);
 	f32_t Get_Cooldown() const { return m_fCooldown; }
 	f32_t Get_ThinkTime() const { return m_fThinkTime; }
 	const string& Get_Name() const { return m_strName; }
@@ -106,10 +102,11 @@ private:
 	STATE m_eState = { STATE::IDLE };
 
 	/* AI */
-	string m_strName;					/* 몬스터 종류 (MONSTER_DESC로 받음) */
+	string m_strName;					/* 몬스터 종류 (원본이 정함) */
+	uint32_t m_iResourceLevel = {};		/* 시트·애니메이터·이펙트 시트 프로토타입이 있는 레벨 */
 	f32_t m_fDeathFade = {};			/* 남은 사라지는 시간 (0이면 아직 안 죽음) */
 	MONSTER_DATA m_tData;
-	CActionTable m_Actions;
+	shared_ptr<const CActionTable> m_pActions;	/* 종류 원본이 읽고 복제본이 공유 */
 	const vector<shared_ptr<CActor>>* m_pTargets = { nullptr };
 	weak_ptr<CActor> m_pTarget;				/* 생각할 때 고른 대상. 걷는 동안은 바꾸지 않는다 (두 플레이어 사이에서 매 프레임 바뀌며 방향이 떨리던 문제) */
 	static constexpr f32_t TARGET_SWITCH_MARGIN = { 60.f };	/* 다시 고를 때 다른 대상이 이만큼 더 가까워야 바꾼다 */
@@ -166,7 +163,7 @@ private:
 	HRESULT Ready_Components(uint32_t iLevel);
 
 public:
-	static unique_ptr<CMonster> Create(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceContext> pContext);
+	static unique_ptr<CMonster> Create(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceContext> pContext, const string& strName, uint32_t iLevel);
 	virtual shared_ptr<CPrototype> Clone(void* pArg) override;
 };
 

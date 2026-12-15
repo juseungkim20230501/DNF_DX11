@@ -18,6 +18,21 @@ CPlayer::~CPlayer()
 
 HRESULT CPlayer::Initialize_Prototype()
 {
+	/* 직업 데이터는 원본이 한 번만 읽는다. 복제본(로컬·원격 플레이어)은 표를 공유하므로
+	   게임 도중 원격 플레이어가 생겨도 파일을 읽지 않는다 (시트도 로더가 먼저 등록해 둠) */
+	const string strJob = Get_JobName();
+
+	/* 동작 표: Resources/Data/<직업>_actions.json */
+	const wstring_t strActionPath = TEXT("../Resources/Data/") + To_Wide(strJob) + TEXT("_actions.json");
+	if (FAILED(m_pActionTable->Load(strActionPath.c_str())))
+	{
+		MSG_BOX("Failed to Load : <job>_actions.json");
+		return E_FAIL;
+	}
+
+	/* 이펙트 표: Resources/Data/<직업>_effects.json (없으면 이펙트 없이 동작). 플레이어 시트는 STATIC */
+	Load_Effects(strJob, ETOUI(LEVEL::STATIC));
+
 	return S_OK;
 }
 
@@ -36,21 +51,9 @@ HRESULT CPlayer::Initialize(void* pArg)
 	if (FAILED(Ready_Job_Components()))
 		return E_FAIL;
 
-	/* 동작 표: Resources/Data/<직업>_actions.json */
-	const string strJob = Get_JobName();
-	const wstring_t strActionPath = TEXT("../Resources/Data/") + To_Wide(strJob) + TEXT("_actions.json");
-	if (FAILED(m_ActionTable.Load(strActionPath.c_str())))
-	{
-		MSG_BOX("Failed to Load : <job>_actions.json");
-		return E_FAIL;
-	}
-
-	/* 이펙트 표: Resources/Data/<직업>_effects.json (없으면 이펙트 없이 동작). 시트는 Resources/Sprites/<직업>/ 아래 */
-	Load_Effects(strJob, ETOUI(LEVEL::STATIC));
-
 	/* 퀵슬롯 배치는 로컬 설정. 파일이 없으면 빈 슬롯으로 시작 */
 	if (m_isLocal)
-		m_QuickSlot.Load(QUICKSLOT_FILE_PATH, strJob);
+		m_QuickSlot.Load(QUICKSLOT_FILE_PATH, Get_JobName());
 
 	Set_MaxHP(MAX_HP);
 	m_pAnimatorCom->Play("idle");
@@ -163,7 +166,7 @@ void CPlayer::Render_PreviewEffects() const
 
 	for (auto& Ref : pAction->Effects)
 	{
-		const EFFECT_DESC* pEffect = m_EffectTable.Find(Ref.strName);
+		const EFFECT_DESC* pEffect = m_pEffectTable->Find(Ref.strName);
 		if (pEffect)
 			CEffectPlayer::Draw(*pEffect, Get_Position(), m_fDir, fClipTime - m_pAnimatorCom->Get_FrameStartTime(Ref.iFrame) - Ref.fDelay);
 	}
@@ -194,7 +197,7 @@ const ACTION_DESC* CPlayer::Get_ShownAction() const
 	if (!m_isPreview)
 		return m_pAction;
 
-	for (auto& [strName, Desc] : m_ActionTable.Get_Actions())
+	for (auto& [strName, Desc] : m_pActionTable->Get_Actions())
 	{
 		if (Desc.strClip == m_pAnimatorCom->Get_ClipName())
 			return &Desc;
@@ -219,7 +222,7 @@ f32_t CPlayer::Get_Cooldown(const string& strSkillID) const
 
 bool_t CPlayer::Use_Skill(const string& strSkillID)
 {
-	const ACTION_DESC* pDesc = m_ActionTable.Find(strSkillID);
+	const ACTION_DESC* pDesc = m_pActionTable->Find(strSkillID);
 	if (!pDesc || !pDesc->isSkill)
 		return false;
 
@@ -228,7 +231,7 @@ bool_t CPlayer::Use_Skill(const string& strSkillID)
 
 bool_t CPlayer::Start_Action(const string& strName, bool_t isCancel)
 {
-	const ACTION_DESC* pDesc = m_ActionTable.Find(strName);
+	const ACTION_DESC* pDesc = m_pActionTable->Find(strName);
 	if (!pDesc || !m_pAnimatorCom->Find_Clip(pDesc->strClip))
 		return false;
 
@@ -332,7 +335,7 @@ void CPlayer::Apply_NetAction(const string& strAction, bool_t isCancel)
 	if (m_isLocal)
 		return;
 
-	const ACTION_DESC* pDesc = m_ActionTable.Find(strAction);
+	const ACTION_DESC* pDesc = m_pActionTable->Find(strAction);
 	if (!pDesc)
 		return;		/* 데이터가 다른 버전이면 모르는 동작이 올 수 있다 → 무시 (위치·애니메이션은 STATE로 계속 보임) */
 

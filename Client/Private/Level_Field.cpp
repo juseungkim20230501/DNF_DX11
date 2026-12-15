@@ -270,14 +270,12 @@ HRESULT CLevel_Field::Ready_Layer_Monster(const wstring_t& strLayerTag)
 	for (auto& Spawn : m_Data.Monsters)
 	{
 		CMonster::MONSTER_DESC Desc{};
-		Desc.strName = Spawn.strName;
-		Desc.iLevel = ETOUI(m_eLevel);
 		Desc.vPosition = Spawn.vPosition;
 		Desc.fDir = -1.f;
 
 		shared_ptr<CGameObject> pGameObject = { nullptr };
 
-		if (FAILED(CGameInstance::Get().Add_GameObject_to_Layer(ETOUI(m_eLevel), TEXT("Prototype_GameObject_Monster"),
+		if (FAILED(CGameInstance::Get().Add_GameObject_to_Layer(ETOUI(m_eLevel), CMonster::Make_PrototypeTag(Spawn.strName),
 			ETOUI(m_eLevel), strLayerTag, &Desc, &pGameObject)))
 			return E_FAIL;
 
@@ -799,9 +797,9 @@ void CLevel_Field::Update_PartyUI()
 		Tag.strName = pPlayer->Is_Local() ? Net.Get_MyName() : Net.Get_Name(iID);
 		if (pPlayer->Is_Local() && Tag.strName.empty() && Net.Is_Online())
 			Tag.strName = Net.Get_Name(Net.Get_MyID());
-		/* 머리 위: 화면 y = 발밑 y - 피격 박스 윗면 높이(점프하면 같이 올라감) - 글자 높이 - 여백 */
-		const BOX3 HeadBox = pPlayer->Get_HurtBox();
-		Tag.vPos = float2_t(vPos.x, vPos.y - HeadBox.vMax.z - 20.f);
+		/* 머리 위: 얼굴 가운데 x, 글자 아랫면이 머리끝보다 NAME_TAG_GAP 위 (글자 위치 = 왼쪽 위 기준이라 줄 높이만큼 더 올림) */
+		const float2_t vHead = pPlayer->Get_HeadTop();
+		Tag.vPos = float2_t(vHead.x, vHead.y - NAME_TAG_GAP - m_pPartyUI->Get_LineHeight());
 		Tag.vColor = pPlayer->Is_Local() ? float4_t(1.f, 1.f, 1.f, 1.f)
 			: Net.Is_PartyMember(iID) ? float4_t(0.55f, 1.f, 0.55f, 1.f) : float4_t(0.85f, 0.85f, 0.85f, 1.f);
 		if (!Tag.strName.empty())

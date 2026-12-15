@@ -31,6 +31,9 @@ HRESULT CAsura::Ready_Job_Components()
 	/* 피격 박스: 대기 프레임 기준 몸 폭 약 50, 머리끝까지 약 112 */
 	m_tHurtBox = { 50.f, 20.f, 105.f, 0.f };
 
+	/* 머리: 얼굴(안대) 가운데가 발보다 바라보는 쪽으로 약 8px, 머리끝은 걷기 프레임이 가장 높음 128 (body.png 실측) */
+	m_tHead = { 8.f, 128.f };
+
 	return S_OK;
 }
 

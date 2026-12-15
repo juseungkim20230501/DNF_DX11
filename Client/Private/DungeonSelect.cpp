@@ -37,6 +37,10 @@ HRESULT CDungeonSelect::Initialize_Prototype()
 	if (FAILED(__super::Initialize_Prototype()))
 		return E_FAIL;
 
+	/* 던전 목록은 원본이 한 번 읽고 복제본은 복사해서 쓴다 (필드 레벨마다 창을 새로 만들어도 파일을 다시 읽지 않음) */
+	if (FAILED(Load_DungeonList(m_List)))
+		return E_FAIL;
+
 	return S_OK;
 }
 
@@ -53,9 +57,6 @@ HRESULT CDungeonSelect::Initialize(void* pArg)
 	if (FAILED(__super::Add_Component(iStatic, TEXT("Prototype_Component_SpriteSheet_UI_selectdungeon02"), TEXT("Com_Sprite_Frame"), m_pFrameCom)) ||
 		FAILED(__super::Add_Component(iStatic, TEXT("Prototype_Component_SpriteSheet_UI_selectdungeon"), TEXT("Com_Sprite_Button"), m_pButtonCom)) ||
 		FAILED(__super::Add_Component(iStatic, TEXT("Prototype_Component_SpriteSheet_UI_ui_texts"), TEXT("Com_Sprite_Text"), m_pTextCom)))
-		return E_FAIL;
-
-	if (FAILED(Load_DungeonList(m_List)))
 		return E_FAIL;
 
 	/* 지도·아이콘 시트는 dungeons.json이 정한다 (로더가 같은 목록으로 프로토타입을 만들어 둠) */

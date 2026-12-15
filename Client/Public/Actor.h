@@ -78,6 +78,9 @@ public:
 
 	/* 피격 박스 (월드 x, y깊이, z높이) */
 	BOX3 Get_HurtBox() const;
+	/* 머리 위 기준점 (월드 x, 화면 y = 발밑 y - 높이 z - 머리 높이). 이름표 등 머리 위에 붙는 것.
+	   머리 높이·앞쪽 위치는 m_tHead (안 정하면 피격 박스 키·오프셋) */
+	float2_t Get_HeadTop() const;
 	HURTBOX_DESC& Get_HurtBoxDesc() { return m_tHurtBox; }
 
 	/* 히트스톱: 액터별 타이머. 게임 전체가 아니라 때린 쪽·맞은 쪽만 멈춘다 (다른 캐릭터·원격 플레이어는 그대로) */
@@ -160,7 +163,7 @@ private:
 public:
 
 	/* ---- 이펙트 (동작 데이터의 effects → 지정 프레임에 생성) ---- */
-	CEffectTable& Get_EffectTable() { return m_EffectTable; }		/* ImGui 에디터용 */
+	CEffectTable& Get_EffectTable() { return *m_pEffectTable; }		/* ImGui 에디터용 */
 	uint32_t Get_NumEffects() const { return m_Effects.Get_NumInstances(); }
 	/* 이번 프레임에 생긴 이펙트가 요청한 카메라 흔들림 (레벨이 가져가면 비운다). 없으면 false */
 	bool_t Pop_CameraShake(f32_t& fStrength, f32_t& fTime);
@@ -171,6 +174,9 @@ protected:
 	shared_ptr<CAnimator> m_pAnimatorCom = { nullptr };
 	f32_t m_fDir = { 1.f };								/* 1: 오른쪽, -1: 왼쪽 */
 	HURTBOX_DESC m_tHurtBox;							/* 파생 클래스가 Ready 단계에서 크기를 정한다 */
+	/* 그림 기준 머리 위치: fForward = 바라보는 쪽으로 얼굴 가운데까지, fHeight = 가장 높은 머리끝 (모든 기본 모션 중).
+	   피격 박스는 판정용이라 그림보다 낮게 잡혀 있다 → 머리 위에 붙는 UI는 이 값을 쓴다. fHeight 0 = 피격 박스 사용 */
+	struct HEAD_DESC { f32_t fForward = 0.f; f32_t fHeight = 0.f; } m_tHead;
 	f32_t m_fHitStop = {};								/* 남은 히트스톱 시간 */
 	f32_t m_fJitterTime = {};							/* 남은 떨림 시간 (Start_Jitter) */
 	struct CANCEL_GHOST
@@ -226,8 +232,9 @@ protected:
 	string m_strAction;
 	vector<pair<uint32_t, const CActor*>> m_HitRecords;	/* 이번 동작에서 이미 맞힌 (hit 번호, 대상). 비교용으로만 쓰고 역참조하지 않는다 */
 
-	/* 이펙트: 표(데이터·시트)와 재생 중인 것들. 생긴 자리에 남아 동작이 끊겨도 끝까지 재생 */
-	CEffectTable m_EffectTable;
+	/* 이펙트: 표(데이터·시트)와 재생 중인 것들. 생긴 자리에 남아 동작이 끊겨도 끝까지 재생.
+	   표는 원본(프로토타입)이 한 번 읽고 복제본이 같이 쓴다 (같은 직업·몬스터 종류끼리 공유, 에디터 수정도 모두에게 반영) */
+	shared_ptr<CEffectTable> m_pEffectTable = { make_shared<CEffectTable>() };
 	CEffectPlayer m_Effects;
 	vector<bool_t> m_EffectSpawned;						/* 지금 동작의 이펙트별로 이미 만들었는가 */
 	vector<bool_t> m_ProjectileSpawned;					/* 지금 동작의 투사체별로 이미 쐈는가 */
@@ -243,7 +250,8 @@ protected:
 	void Clear_Action();
 
 	/* Resources/Data/<이름>_effects.json (없으면 이펙트 없이 동작) */
-	/* 시트는 로더가 iSheetLevel에 등록한 프로토타입을 복제 (플레이어 = STATIC, 몬스터 = 나오는 레벨) */
+	/* 원본(Initialize_Prototype)에서 한 번: 표를 새로 읽는다. 시트는 로더가 iSheetLevel에 등록한 프로토타입을 복제
+	   (플레이어 = STATIC, 몬스터 = 나오는 레벨). 파일이 없으면 빈 표 */
 	void Load_Effects(const string& strName, uint32_t iSheetLevel);
 	/* 애니메이터 Update 다음에 부른다: 지금 동작의 effects 중 프레임에 도달한 것을 만든다 */
 	void Spawn_ActionEffects();

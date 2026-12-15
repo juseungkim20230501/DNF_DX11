@@ -242,33 +242,33 @@ HRESULT CLoader::Ready_For_Field(LEVEL eLevel)
 
     Set_LoadingText(TEXT("Loading Monsters..."));
 
-    /* For. Prototype_Component_SpriteSheet_Common_<이름>: 몬스터 공통 (사망 섬광 + 이 레벨 몬스터들의 파편). Resources/Sprites/common/ */
-    set<wstring_t> CommonSheets = { TEXT("monsterdieflash") };
+    /* For. 몬스터 종류마다: 그림(Prototype_Component_SpriteSheet_Monster_<이름>, Animator_Monster_<이름>, 이펙트 시트) 다음에
+       원본 Prototype_GameObject_Monster_<이름> (원본이 데이터·동작 표·이펙트 표를 한 번 읽음 → 이펙트 시트가 먼저 있어야 한다).
+       몬스터 종류 = Resources/Sprites/<이름>/ 폴더 */
+    set<wstring_t> CommonSheets = { TEXT("monsterdieflash") };      /* 몬스터 공통: 사망 섬광 + 이 레벨 몬스터들의 파편 */
     for (const string& strName : Data.Get_MonsterNames())
     {
-        const string strPieces = CMonster::Read_DeathPieces(strName);
-        if (!strPieces.empty())
-            CommonSheets.insert(To_Wide(strPieces));
+        if (FAILED(Ready_Character(iLevel, strName, TEXT("Monster_") + To_Wide(strName), { { TEXT(""), TEXT("body") } })))
+            return E_FAIL;
+
+        auto pMonster = CMonster::Create(m_pDevice, m_pContext, strName, iLevel);
+        if (!pMonster)
+            return E_FAIL;
+        if (!pMonster->Get_DeathPieces().empty())
+            CommonSheets.insert(pMonster->Get_DeathPieces());
+
+        if (FAILED(CGameInstance::Get().Add_Prototype(iLevel, CMonster::Make_PrototypeTag(strName), move(pMonster))))
+            return E_FAIL;
     }
 
+    /* For. Prototype_Component_SpriteSheet_Common_<이름>: Resources/Sprites/common/ */
     for (const wstring_t& strName : CommonSheets)
     {
         if (FAILED(Add_SpriteSheet(iLevel, TEXT("Prototype_Component_SpriteSheet_Common_") + strName, TEXT("../Resources/Sprites/common/") + strName)))
             return E_FAIL;
     }
 
-    /* For. 몬스터 종류마다: Prototype_Component_SpriteSheet_Monster_<이름>, Animator_Monster_<이름>, 이펙트 시트
-       몬스터 종류 = Resources/Sprites/<이름>/ 폴더. CMonster가 같은 규칙으로 프로토타입 이름을 만든다 */
-    for (const string& strName : Data.Get_MonsterNames())
-    {
-        if (FAILED(Ready_Character(iLevel, strName, TEXT("Monster_") + To_Wide(strName), { { TEXT(""), TEXT("body") } })))
-            return E_FAIL;
-    }
-
-    /* For. Prototype_GameObject_Monster, DeathBurst */
-    if (FAILED(CGameInstance::Get().Add_Prototype(iLevel, TEXT("Prototype_GameObject_Monster"),
-        CMonster::Create(m_pDevice, m_pContext))))
-        return E_FAIL;
+    /* For. Prototype_GameObject_DeathBurst */
 
     if (FAILED(CGameInstance::Get().Add_Prototype(iLevel, TEXT("Prototype_GameObject_DeathBurst"),
         CDeathBurst::Create(m_pDevice, m_pContext))))

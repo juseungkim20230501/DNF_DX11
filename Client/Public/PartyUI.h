@@ -51,6 +51,8 @@ public:
 	bool_t Is_Busy() const { return m_iMenuTargetID != 0 || m_iInviteFromID != 0; }
 
 	/* 파티원 창 자리의 아래 끝 (파티가 없어도 같은 값). 몬스터 HP 막대가 항상 그 밑 고정 위치에 온다 */
+	/* 이름표 글자 줄 높이 (레벨이 머리 위에 띄울 때) */
+	f32_t Get_LineHeight() const { return m_pFontCom ? m_pFontCom->Get_LineHeight() : 0.f; }
 	static f32_t Get_PartyFramesBottom();
 
 private:

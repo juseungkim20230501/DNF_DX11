@@ -340,7 +340,7 @@ void CActor::Set_Action(const string& strName, const ACTION_DESC* pDesc)
 		auto iter = find_if(m_Buffs.begin(), m_Buffs.end(), [&](const BUFF& Buff) { return Buff.strName == Desc.strName; });
 		if (m_Buffs.end() == iter)
 		{
-			m_Buffs.push_back(BUFF{ Desc.strName, Desc.fTime, 1, max(1u, Desc.iMax), m_EffectTable.Find(Desc.strIcon), Desc.fGrow, 0.f, Desc.iIconStep });
+			m_Buffs.push_back(BUFF{ Desc.strName, Desc.fTime, 1, max(1u, Desc.iMax), m_pEffectTable->Find(Desc.strIcon), Desc.fGrow, 0.f, Desc.iIconStep });
 		}
 		else
 			iter->fTime = Desc.fTime;
@@ -406,8 +406,10 @@ bool_t CActor::Pop_CameraShake(f32_t& fStrength, f32_t& fTime)
 
 void CActor::Load_Effects(const string& strName, uint32_t iSheetLevel)
 {
-	if (FAILED(m_EffectTable.Load(TEXT("../Resources/Data/") + To_Wide(strName) + TEXT("_effects.json"), iSheetLevel, strName)))
-		m_EffectTable.Get_Effects().clear();
+	auto pTable = make_shared<CEffectTable>();
+	if (FAILED(pTable->Load(TEXT("../Resources/Data/") + To_Wide(strName) + TEXT("_effects.json"), iSheetLevel, strName)))
+		pTable->Get_Effects().clear();
+	m_pEffectTable = pTable;
 }
 
 void CActor::Spawn_ActionEffects()
@@ -427,7 +429,7 @@ void CActor::Spawn_ActionEffects()
 		m_EffectSpawned[i] = true;
 		if (!Ref.strBuff.empty() && !Find_Buff(Ref.strBuff))
 			continue;
-		const EFFECT_DESC* pEffect = m_EffectTable.Find(Ref.strName);
+		const EFFECT_DESC* pEffect = m_pEffectTable->Find(Ref.strName);
 		m_Effects.Spawn(pEffect, Get_Position(), m_fDir);
 
 		if (pEffect && pEffect->fShakeStrength > m_fShakeStrength)
@@ -451,7 +453,7 @@ void CActor::Spawn_ActionEffects()
 		if (!pProjectile || pProjectile->tProjectile.strEffect.empty())
 			continue;
 
-		m_Effects.Spawn_Projectile(m_EffectTable.Find(pProjectile->tProjectile.strEffect), Ref.strName, pProjectile, Get_Position(), m_fDir);
+		m_Effects.Spawn_Projectile(m_pEffectTable->Find(pProjectile->tProjectile.strEffect), Ref.strName, pProjectile, Get_Position(), m_fDir);
 	}
 }
 
@@ -529,7 +531,7 @@ void CActor::Check_ProjectileHits(const vector<shared_ptr<CActor>>& Targets, vec
 	{
 		const string& strEnd = Ended.pProjectile->tProjectile.strEnd;
 		if (const ACTION_DESC* pEnd = Find_Action(strEnd))
-			m_Effects.Spawn_Projectile(m_EffectTable.Find(pEnd->tProjectile.strEffect), strEnd, pEnd, Ended.vPosition, Ended.fDir);
+			m_Effects.Spawn_Projectile(m_pEffectTable->Find(pEnd->tProjectile.strEffect), strEnd, pEnd, Ended.vPosition, Ended.fDir);
 	}
 
 	/* 투사체: hit 구간 = 생기고 나서 지난 이펙트 프레임. 같은 hit은 투사체마다 대상당 1회 (관통: 여러 대상을 차례로 맞힌다).
@@ -644,6 +646,14 @@ bool_t CActor::Update_HitStop(f32_t fTimeDelta)
 		m_fHitStop = 0.f;
 
 	return true;
+}
+
+float2_t CActor::Get_HeadTop() const
+{
+	const float3_t vPosition = Get_Position();
+	const f32_t fForward = (m_tHead.fHeight > 0.f) ? m_tHead.fForward : m_tHurtBox.fOffsetX;
+	const f32_t fHeight = (m_tHead.fHeight > 0.f) ? m_tHead.fHeight : m_tHurtBox.fHeight * m_HitReaction.Get_HurtHeightScale();
+	return float2_t(vPosition.x + fForward * m_fDir, vPosition.y - vPosition.z - fHeight);
 }
 
 BOX3 CActor::Get_HurtBox() const

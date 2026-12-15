@@ -51,6 +51,7 @@ private:
 	/* 결과창 기록 (내 것만. 파티원 것은 각자 보낸 DUNGEON_RESULT로) */
 	f32_t m_fPlayTime = {};
 	uint32_t m_iDealtDamage = {}, m_iDealtHits = {}, m_iTakenDamage = {};
+	static constexpr f32_t NAME_TAG_GAP = { 6.f };			/* 머리끝과 이름표 글자 아랫면 사이 */
 	static constexpr f32_t CLEAR_RETURN_TIME = { 10.f };	/* 결과창을 보여 주는 최대 시간 (Enter로 먼저 닫을 수 있음) */
 
 	f32_t m_fTimeDelta = {};

@@ -14,26 +14,22 @@ CMonster::~CMonster()
 {
 }
 
-HRESULT CMonster::Initialize_Prototype()
+HRESULT CMonster::Initialize_Prototype(const string& strName, uint32_t iLevel)
 {
-	return S_OK;
+	/* 종류마다 원본 하나: 데이터(능력치·동작 표·이펙트 표)는 여기서 한 번 읽고, 복제본은 복사(표는 공유)만 한다 */
+	m_strName = strName;
+	m_iResourceLevel = iLevel;
+
+	return Load_Data(iLevel);
 }
 
 HRESULT CMonster::Initialize(void* pArg)
 {
-	/* 종류 이름은 컴포넌트를 붙이기 전에 알아야 한다 */
-	if (nullptr == pArg)
-		return E_FAIL;
-	const MONSTER_DESC* pDesc = static_cast<MONSTER_DESC*>(pArg);
-	m_strName = pDesc->strName;
-
 	if (FAILED(__super::Initialize(pArg)))
 		return E_FAIL;
 
-	if (FAILED(Ready_Components(pDesc->iLevel)))
-		return E_FAIL;
-
-	if (FAILED(Load_Data(pDesc->iLevel)))
+	/* 컴포넌트(시트·애니메이터)는 재생 상태가 객체마다 달라서 복제본마다 붙인다 */
+	if (FAILED(Ready_Components(m_iResourceLevel)))
 		return E_FAIL;
 
 	Set_MaxHP(m_tData.iHP);
@@ -89,13 +85,16 @@ HRESULT CMonster::Load_Data(uint32_t iLevel)
 		}
 		m_tData.Attacks.push_back(Attack);
 	}
+	m_tHurtBox = { 44.f, 20.f, 76.f, 0.f };		/* 기본값. <이름>.json의 hurtbox가 덮어쓴다 */
 	f32_t fHurtBox[4] = { m_tHurtBox.fWidth, m_tHurtBox.fDepth, m_tHurtBox.fHeight, m_tHurtBox.fOffsetX };
 	if (Json_ReadArray(Json, "hurtbox", fHurtBox, 4))
 		m_tHurtBox = { fHurtBox[0], fHurtBox[1], fHurtBox[2], fHurtBox[3] };
 
 	const string strActions = strDir + m_strName + "_actions.json";
-	if (FAILED(m_Actions.Load(To_Wide(strActions).c_str())))
+	auto pActions = make_shared<CActionTable>();
+	if (FAILED(pActions->Load(To_Wide(strActions).c_str())))
 		return E_FAIL;
+	m_pActions = pActions;
 
 	Load_Effects(m_strName, iLevel);
 
@@ -157,15 +156,6 @@ void CMonster::Update(f32_t fTimeDelta)
 
 	m_pAnimatorCom->Update(fTimeDelta);
 	Spawn_ActionEffects();
-}
-
-string CMonster::Read_DeathPieces(const string& strName)
-{
-	json_t Json;
-	if (!Json_Load("../Resources/Data/" + strName + ".json", Json, false))
-		return string();
-
-	return Json.value("death_pieces", string());
 }
 
 /* ───────── AI ───────── */
@@ -284,7 +274,7 @@ void CMonster::Think()
 		if (!Usable.empty())
 		{
 			const MONSTER_DATA::MONSTER_ATTACK* pPick = Usable[CGameInstance::Get().Random_Int(0, static_cast<int32_t>(Usable.size()) - 1)];
-			const ACTION_DESC* pAction = m_Actions.Find(pPick->strName);
+			const ACTION_DESC* pAction = m_pActions->Find(pPick->strName);
 			if (nullptr != pAction)
 			{
 				Set_Action(pPick->strName, pAction);
@@ -538,7 +528,7 @@ void CMonster::Update_Puppet(f32_t fTimeDelta)
 	{
 		for (auto& Attack : m_tData.Attacks)
 		{
-			const ACTION_DESC* pDesc = m_Actions.Find(Attack.strName);
+			const ACTION_DESC* pDesc = m_pActions->Find(Attack.strName);
 			if (pDesc && pDesc->strClip == strClip)
 			{
 				Set_Action(Attack.strName, pDesc);
@@ -617,17 +607,14 @@ HRESULT CMonster::Ready_Components(uint32_t iLevel)
 	if (FAILED(__super::Add_Animator(iLevel, TEXT("Prototype_Component_Animator_Monster_") + strName)))
 		return E_FAIL;
 
-	/* 피격 박스 기본값. <이름>.json의 hurtbox가 덮어쓴다 */
-	m_tHurtBox = { 44.f, 20.f, 76.f, 0.f };
-
 	return S_OK;
 }
 
-unique_ptr<CMonster> CMonster::Create(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceContext> pContext)
+unique_ptr<CMonster> CMonster::Create(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceContext> pContext, const string& strName, uint32_t iLevel)
 {
 	auto pInstance = unique_ptr<CMonster>(new CMonster(pDevice, pContext));
 
-	if (FAILED(pInstance->Initialize_Prototype()))
+	if (FAILED(pInstance->Initialize_Prototype(strName, iLevel)))
 	{
 		MSG_BOX("Failed to Created : CMonster");
 		return nullptr;
