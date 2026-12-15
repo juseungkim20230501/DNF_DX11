@@ -13,7 +13,7 @@ namespace
 }
 
 CHitEffect::CHitEffect(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceContext> pContext)
-	: CGameObject { pDevice, pContext }
+	: CTimedBatch { pDevice, pContext, RENDERGROUP::ACTOR }
 {
 }
 
@@ -82,41 +82,19 @@ void CHitEffect::Add(const BOX3& HitBox, f32_t fDir, const vector<string>& FxNam
 		if (!pDesc)
 			continue;
 
-		INSTANCE Instance{};
+		HIT_EFFECT_INSTANCE Instance{};
 		Instance.pDesc = pDesc;
 		Instance.vPosition = vPos;
 		Instance.fDir = fDir;
-		m_Instances.push_back(Instance);
+		Push(std::move(Instance));
 	}
 }
 
-void CHitEffect::Update(f32_t fTimeDelta)
-{
-	for (auto& Instance : m_Instances)
-		Instance.fTime += fTimeDelta;
-
-	m_Instances.erase(remove_if(m_Instances.begin(), m_Instances.end(),
-		[](const INSTANCE& Instance) { return Instance.fTime >= Instance.pDesc->Get_Duration(); }), m_Instances.end());
-}
-
-void CHitEffect::Late_Update(f32_t fTimeDelta)
-{
-	if (!m_Instances.empty())
-		CGameInstance::Get().Add_RenderObject(RENDERGROUP::ACTOR, static_pointer_cast<CGameObject>(shared_from_this()));
-}
-
-HRESULT CHitEffect::Render()
+void CHitEffect::Render_Item(const HIT_EFFECT_INSTANCE& Instance)
 {
 	CEffectPlayer::DRAW_OPTION Option{};
 	Option.fSortOffset = SORT_FRONT;
-
-	for (auto& Instance : m_Instances)
-	{
-		Option.fScale = Instance.fScale;
-		CEffectPlayer::Draw(*Instance.pDesc, Instance.vPosition, Instance.fDir, Instance.fTime, Option);
-	}
-
-	return S_OK;
+	CEffectPlayer::Draw(*Instance.pDesc, Instance.vPosition, Instance.fDir, Instance.fTime, Option);
 }
 
 unique_ptr<CHitEffect> CHitEffect::Create(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceContext> pContext)

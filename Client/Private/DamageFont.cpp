@@ -1,14 +1,12 @@
 #include "DamageFont.h"
 
 #include "GameInstance.h"
-
-
 #include "JsonUtil.h"
 
 static const char* const STYLE_NAMES[ETOUI(CDamageFont::STYLE::END)] = { "monster", "player" };
 
 CDamageFont::CDamageFont(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceContext> pContext)
-	: CGameObject { pDevice, pContext }
+	: CTimedBatch { pDevice, pContext, RENDERGROUP::ACTOR }
 {
 }
 
@@ -26,12 +24,10 @@ HRESULT CDamageFont::Initialize_Prototype()
 
 HRESULT CDamageFont::Initialize(void* pArg)
 {
-	if (FAILED(__super::Initialize(pArg)) || nullptr == pArg)
+	if (FAILED(__super::Initialize(pArg)))
 		return E_FAIL;
 
-	auto pDesc = static_cast<DAMAGEFONT_DESC*>(pArg);
-
-	if (FAILED(__super::Add_Component(pDesc->iLevel, TEXT("Prototype_Component_SpriteSheet_Common_damagefont"), TEXT("Com_Sprite_Font"), m_pFontCom)))
+	if (FAILED(__super::Add_Component(ETOUI(LEVEL::STATIC), TEXT("Prototype_Component_SpriteSheet_Common_damagefont"), TEXT("Com_Sprite_Font"), m_pFontCom)))
 		return E_FAIL;
 
 	return S_OK;
@@ -64,7 +60,7 @@ HRESULT CDamageFont::Load_Settings(const tchar_t* pFilePath)
 	return S_OK;
 }
 
-void CDamageFont::Add(const float3_t& vHeadPos, int32_t iValue, STYLE eStyle, const void* pTarget)
+void CDamageFont::Add(const float3_t& vHeadPos, int32_t iValue, STYLE eStyle)
 {
 	if (iValue <= 0 || eStyle >= STYLE::END)
 		return;
@@ -75,22 +71,12 @@ void CDamageFont::Add(const float3_t& vHeadPos, int32_t iValue, STYLE eStyle, co
 	vPos.x += roundf(GameInstance.Random(-m_tSettings.fJitterX, m_tSettings.fJitterX));
 	const f32_t fBaseHeight = roundf(GameInstance.Random(0.f, m_tSettings.fJitterZ));
 
-	m_Texts.push_back({ vPos, iValue, eStyle, 0.f, pTarget, fBaseHeight });
-}
-
-void CDamageFont::Update(f32_t fTimeDelta)
-{
-	for (auto& Text : m_Texts)
-		Text.fTime += fTimeDelta;
-
-	m_Texts.erase(remove_if(m_Texts.begin(), m_Texts.end(),
-		[&](const DAMAGE_TEXT& Text) { return Text.fTime >= m_tSettings.fLife; }), m_Texts.end());
-}
-
-void CDamageFont::Late_Update(f32_t fTimeDelta)
-{
-	if (!m_Texts.empty())
-		CGameInstance::Get().Add_RenderObject(RENDERGROUP::ACTOR, static_pointer_cast<CGameObject>(shared_from_this()));
+	DAMAGE_TEXT Text;
+	Text.vPosition = vPos;
+	Text.iValue = iValue;
+	Text.iStyle = static_cast<uint8_t>(eStyle);
+	Text.fBaseHeight = fBaseHeight;
+	Push(std::move(Text));
 }
 
 f32_t CDamageFont::Get_Height(const DAMAGE_TEXT& Text) const
@@ -113,7 +99,7 @@ f32_t CDamageFont::Measure(const string& strDigits, uint32_t iFirstFrame) const
 	return fWidth;
 }
 
-HRESULT CDamageFont::Render()
+void CDamageFont::Render_Item(const DAMAGE_TEXT& Text)
 {
 	const SETTINGS& S = m_tSettings;
 
@@ -121,10 +107,9 @@ HRESULT CDamageFont::Render()
 	DrawDesc.eGroup = RENDERGROUP::EFFECT;
 	DrawDesc.ePass = SPRITE_PASS::NORMAL;
 
-	for (auto& Text : m_Texts)
 	{
 		const string strDigits = to_string(Text.iValue);
-		const uint32_t iFirstFrame = S.iStyleFrame[ETOUI(Text.eStyle)];
+		const uint32_t iFirstFrame = S.iStyleFrame[Text.iStyle];
 
 		/* 크기: 처음 fPopScale배에서 1배로 빠르게 줄어든다 (끝에서 천천히) */
 		f32_t fScale = 1.f;
@@ -164,8 +149,6 @@ HRESULT CDamageFont::Render()
 			fCursor += pFrame->vOffset.x + pFrame->vSize.x + S.fSpacing;
 		}
 	}
-
-	return S_OK;
 }
 
 unique_ptr<CDamageFont> CDamageFont::Create(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceContext> pContext)

@@ -218,21 +218,16 @@ HRESULT CLevel_Field::Ready_Layer_UI(const wstring_t& strLayerTag)
 
 HRESULT CLevel_Field::Ready_Layer_Effect(const wstring_t& strLayerTag)
 {
-	/* 데미지 숫자: 프로토타입·시트는 STATIC, 오브젝트는 이 레벨 레이어 (레벨을 떠나면 같이 지워진다) */
-	CDamageFont::DAMAGEFONT_DESC Desc{};
-	Desc.iLevel = ETOUI(LEVEL::STATIC);
-
+	/* 데미지 숫자·피격 이펙트: 프로토타입·시트는 STATIC, 오브젝트는 이 레벨 레이어에 하나씩 (레벨을 떠나면 같이 지워진다) */
 	shared_ptr<CGameObject> pGameObject = { nullptr };
 	if (FAILED(CGameInstance::Get().Add_GameObject_to_Layer(ETOUI(LEVEL::STATIC), TEXT("Prototype_GameObject_DamageFont"),
-		ETOUI(m_eLevel), strLayerTag, &Desc, &pGameObject)))
+		ETOUI(m_eLevel), strLayerTag, nullptr, &pGameObject)))
 		return E_FAIL;
 
 	m_pDamageFont = static_pointer_cast<CDamageFont>(pGameObject);
 
-	/* 피격 이펙트: 데미지 숫자와 같은 방식 */
-	CHitEffect::HITEFFECT_DESC HitDesc{};
 	if (FAILED(CGameInstance::Get().Add_GameObject_to_Layer(ETOUI(LEVEL::STATIC), TEXT("Prototype_GameObject_HitEffect"),
-		ETOUI(m_eLevel), strLayerTag, &HitDesc, &pGameObject)))
+		ETOUI(m_eLevel), strLayerTag, nullptr, &pGameObject)))
 		return E_FAIL;
 
 	m_pHitEffect = static_pointer_cast<CHitEffect>(pGameObject);

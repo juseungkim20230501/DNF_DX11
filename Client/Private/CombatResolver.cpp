@@ -123,7 +123,7 @@ void CCombatResolver::Apply(const CActor::HIT_EVENT& Event, bool_t isNetHit)
 	{
 		const BOX3 tHurt = Event.pTarget->Get_HurtBox();
 		const float3_t vHead((tHurt.vMin.x + tHurt.vMax.x) * 0.5f, Event.pTarget->Get_Position().y, tHurt.vMax.z + 10.f);
-		m_tBind.pDamageFont->Add(vHead, tReaction.iDamage, pMonster ? CDamageFont::STYLE::MONSTER : CDamageFont::STYLE::PLAYER, Event.pTarget);
+		m_tBind.pDamageFont->Add(vHead, tReaction.iDamage, pMonster ? CDamageFont::STYLE::MONSTER : CDamageFont::STYLE::PLAYER);
 	}
 
 	/* 결과창 기록: 내가 준 데미지·히트, 내가 받은 데미지 / 몬스터 HP 막대: 내가 때린 몬스터 */
