@@ -14,6 +14,7 @@
 #include "Hud.h"
 #include "MonsterHud.h"
 #include "DungeonResult.h"
+#include "ScreenFade.h"
 #include "NetSync.h"
 #include "CombatResolver.h"
 
@@ -40,11 +41,7 @@ HRESULT CLevel_Field::Initialize(LEVEL eLevel, LEVEL ePrevLevel)
 	if (FAILED(Load_FieldData(m_eLevel, m_Data)))
 		return E_FAIL;
 
-	/* 바닥 범위는 레벨마다 다르다. 캐릭터 이동·넉백이 이 전역 값으로 막힌다 */
-	g_fFloorLeft = m_Data.fFloor[0];
-	g_fFloorTop = m_Data.fFloor[1];
-	g_fFloorRight = m_Data.fFloor[2];
-	g_fFloorBottom = m_Data.fFloor[3];
+	Apply_Floor();
 	m_isSkillEnabled = m_Data.isSkillEnabled;
 	CNetSync::Get().Enter_Level(static_cast<uint8_t>(m_eLevel), m_Data.eInstance);		/* 몬스터 방장을 정하는 "이 레벨에 있던 시간"의 시작점 */
 
@@ -100,6 +97,8 @@ void CLevel_Field::Update(f32_t fTimeDelta)
 	m_Network.Sync_Monsters(fTimeDelta);		/* 몬스터 방장이 아니면 받은 몬스터 상태 적용 */
 	m_Combat.Update(fTimeDelta);				/* 판정 모으기 + 결과 적용 */
 	Check_Clear(fTimeDelta);
+	Check_RoomGate();
+	Update_RoomMove();
 	Update_DungeonSelect();
 	Check_DungeonEnter();
 	Check_Portals();
@@ -110,7 +109,7 @@ void CLevel_Field::Update(f32_t fTimeDelta)
 
 	/* 레벨 바꾸기는 맨 마지막: Change_Level이 이 레벨 객체를 지우므로 이후 멤버를 건드리면 안 된다.
 	   이번 프레임에 렌더러에 올라간 오브젝트는 렌더 목록의 shared_ptr로 이 프레임까지 살아 있다 */
-	if (LEVEL::END != m_eNextLevel)
+	if (Update_Leave())
 	{
 		const LEVEL eNext = m_eNextLevel, eFrom = m_eLevel;
 		CGameInstance::Get().Change_Level(ETOUI(LEVEL::LOADING), CLevel_Loading::Create(m_pDevice, m_pContext, eNext, eFrom));
@@ -187,7 +186,7 @@ HRESULT CLevel_Field::Ready_Layer_UI(const wstring_t& strLayerTag)
 		return E_FAIL;
 	m_pMonsterHud = static_pointer_cast<CMonsterHud>(pGameObject);
 
-	if (!m_Data.Monsters.empty())
+	if (m_Data.Has_Monsters())
 	{
 		if (FAILED(CGameInstance::Get().Add_GameObject_to_Layer(ETOUI(LEVEL::STATIC), TEXT("Prototype_GameObject_DungeonResult"),
 			ETOUI(m_eLevel), strLayerTag, nullptr, &pGameObject)))
@@ -200,6 +199,14 @@ HRESULT CLevel_Field::Ready_Layer_UI(const wstring_t& strLayerTag)
 		ETOUI(m_eLevel), strLayerTag, nullptr, &pGameObject)))
 		return E_FAIL;
 	m_pPartyUI = static_pointer_cast<CPartyUI>(pGameObject);
+
+	/* 화면 암전: 다른 UI보다 나중에 넣어 맨 위에 */
+	if (FAILED(CGameInstance::Get().Add_GameObject_to_Layer(ETOUI(LEVEL::STATIC), TEXT("Prototype_GameObject_ScreenFade"),
+		ETOUI(m_eLevel), strLayerTag, nullptr, &pGameObject)))
+		return E_FAIL;
+	m_pFade = static_pointer_cast<CScreenFade>(pGameObject);
+	m_pFade->Set_Darkness(1.f);		/* 첫 프레임부터 검정 → 밝아짐 */
+	m_pFade->Fade_In(FADE_TIME);
 
 	/* 던전 선택 창을 여는 포탈이 있는 레벨만 */
 	const bool_t isNeeded = any_of(m_Data.Portals.begin(), m_Data.Portals.end(),
@@ -254,6 +261,8 @@ HRESULT CLevel_Field::Ready_Layer_Monster(const wstring_t& strLayerTag)
 		static_pointer_cast<CMonster>(pGameObject)->Set_Targets(&m_Actors.PlayerActors);
 		/* 네트워크 번호 = 표 안 순서. 모든 클라가 같은 레벨 데이터로 만들므로 같은 몬스터는 같은 번호 */
 		static_pointer_cast<CMonster>(pGameObject)->Set_NetID(static_cast<uint8_t>(m_Actors.Monsters.size()));
+		/* 방을 옮겨 새로 만든 몬스터: 내가 방장이 아니면 처음부터 꼭두각시 (레벨 시작 때는 Sync_Monsters가 처음 판단할 때 바꾼다) */
+		static_pointer_cast<CMonster>(pGameObject)->Set_Puppet(!m_Network.Is_MonsterHost());
 		m_Actors.Monsters.push_back(static_pointer_cast<CActor>(pGameObject));
 	}
 
@@ -344,8 +353,7 @@ void CLevel_Field::Check_Portals()
 	bool_t isInUIPortal = false;
 	for (auto& Portal : m_Data.Portals)
 	{
-		const bool_t isInside = vPos.x >= Portal.fBox[0] && vPos.y >= Portal.fBox[1] && vPos.x <= Portal.fBox[2] && vPos.y <= Portal.fBox[3];
-		if (!isInside)
+		if (!Is_InRect(Portal.fBox, vPos.x, vPos.y))
 			continue;
 
 		/* 창을 여는 포탈: 바로 이동하지 않고 창을 연다 (닫은 뒤 포탈 안에 서 있으면 다시 안 열림) */
@@ -356,7 +364,7 @@ void CLevel_Field::Check_Portals()
 			if ("dungeon_select" == Portal.strUI && m_pDungeonSelect && !m_pDungeonSelect->Is_Open() && !m_isPortalUILocked && CNetSync::Get().Is_PartyLeader())
 			{
 				m_pDungeonSelect->Open();
-				pPlayer->Set_InputBlocked(true);
+				pPlayer->Set_InputBlocked(CPlayer::INPUT_BLOCK::WINDOW, true);
 				m_isPortalUILocked = true;
 			}
 			continue;
@@ -389,7 +397,7 @@ void CLevel_Field::Update_DungeonSelect()
 
 	m_pDungeonSelect->Close();
 	if (auto pLocal = m_Actors.Get_LocalPlayer())
-		pLocal->Set_InputBlocked(false);
+		pLocal->Set_InputBlocked(CPlayer::INPUT_BLOCK::WINDOW, false);
 }
 
 void CLevel_Field::Update_PartyUI()
@@ -451,7 +459,7 @@ void CLevel_Field::Check_DungeonEnter()
 	{
 		m_pDungeonSelect->Close();
 		if (auto pLocal = m_Actors.Get_LocalPlayer())
-			pLocal->Set_InputBlocked(false);
+			pLocal->Set_InputBlocked(CPlayer::INPUT_BLOCK::WINDOW, false);
 	}
 
 	/* 로더·던전 레벨이 읽을 값 (레벨이 바뀌기 전, 메인 스레드에서 씀) */
@@ -463,13 +471,24 @@ void CLevel_Field::Check_Clear(f32_t fTimeDelta)
 {
 	/* 몬스터가 나오는 레벨에서 다 잡으면 클리어 → 잠시 뒤 데이터의 "clear_to"(던전 = 엘븐가드)로. 없으면 들어오기 전 맵.
 	   파티원은 세리아 방에서 끌려왔어도 던전 입구가 있는 엘븐가드로 돌아간다 (원작과 같음) */
-	if (m_Data.Monsters.empty())
+	if (!m_Data.Has_Monsters())
 		return;
 
 	if (!m_isCleared)
 	{
-		if (!m_Actors.Monsters.empty())
+		if (!m_Actors.Monsters.empty() || ROOM_PHASE::NONE != m_eRoomPhase)
 			return;
+
+		/* 마지막 방이 아니면 게이트만 연다 (던전 클리어·결과창은 마지막 방에서) */
+		if (!m_Data.Is_LastRoom())
+		{
+			if (!m_isRoomCleared)
+			{
+				m_isRoomCleared = true;
+				m_pBackGround->Set_GateClosed(false);
+			}
+			return;
+		}
 
 		m_isCleared = true;
 		m_fClearTimer = CLEAR_RETURN_TIME;
@@ -485,7 +504,7 @@ void CLevel_Field::Check_Clear(f32_t fTimeDelta)
 		if (m_pResult)
 			m_pResult->Open(Mine, CLEAR_RETURN_TIME);
 		if (auto pLocal = m_Actors.Get_LocalPlayer())
-			pLocal->Set_InputBlocked(true);
+			pLocal->Set_InputBlocked(CPlayer::INPUT_BLOCK::RESULT, true);
 		return;
 	}
 
@@ -505,6 +524,165 @@ void CLevel_Field::Check_Clear(f32_t fTimeDelta)
 		m_eNextLevel = m_Data.eClearTo;
 	else
 		m_eNextLevel = Is_FieldLevel(m_ePrevLevel) && m_ePrevLevel != m_eLevel ? m_ePrevLevel : LEVEL::END;
+}
+
+bool_t CLevel_Field::Update_Leave()
+{
+	/* 떠날 때 (포탈·던전 입장·클리어가 다음 레벨을 정함): 입력을 막고 화면이 다 어두워진 뒤 레벨을 바꾼다 */
+	if (LEVEL::END == m_eNextLevel)
+		return false;
+
+	if (!m_isLeaving)
+	{
+		m_isLeaving = true;
+		m_pFade->Fade_Out(FADE_TIME);
+		if (auto pLocal = m_Actors.Get_LocalPlayer())
+			pLocal->Set_InputBlocked(CPlayer::INPUT_BLOCK::LEVEL_LEAVE, true);
+	}
+	return m_pFade->Is_Black();
+}
+
+void CLevel_Field::Apply_Floor()
+{
+	/* 바닥 범위는 레벨·방마다 다르다. 캐릭터 이동·넉백이 이 전역 값으로 막힌다 */
+	g_fFloorLeft = m_Data.fFloor[0];
+	g_fFloorTop = m_Data.fFloor[1];
+	g_fFloorRight = m_Data.fFloor[2];
+	g_fFloorBottom = m_Data.fFloor[3];
+}
+
+void CLevel_Field::Check_RoomGate()
+{
+	if (m_pPartyUI)
+		m_pPartyUI->Set_Status("");
+	if (!m_isRoomCleared || !m_Data.hasGate || m_isCleared || m_isLeaving || ROOM_PHASE::NONE != m_eRoomPhase)
+		return;
+
+	auto Is_AtGate = [this](const float3_t& vPos) { return Is_InRect(m_Data.fGateBox, vPos.x, vPos.y); };
+
+	/* 기다릴 사람 = 나 + 같은 던전에 들어와 있는 살아 있는 파티원 (방이 달라도 셈 → 아직 안 온 사람을 기다림).
+	   마을·세리아 방에 남은 파티원, 죽은 파티원은 기다리지 않는다 */
+	CNetSync& Net = CNetSync::Get();
+	const shared_ptr<CPlayer> pLocal = m_Actors.Get_LocalPlayer();
+	uint32_t iTotal = 0, iArrived = 0;
+	bool_t isLocalArrived = false;
+	if (pLocal && pLocal->Is_Alive())
+	{
+		++iTotal;
+		isLocalArrived = Is_AtGate(pLocal->Get_Position());
+		iArrived += isLocalArrived ? 1 : 0;
+	}
+	if (Net.Is_Online() && Net.Is_InParty())
+	{
+		for (uint16_t iID : Net.Get_PartyMembers())
+		{
+			const CNetSync::MEMBER* pMember = iID == Net.Get_MyID() ? nullptr : as_const(Net).Find_Member(iID);
+			if (!pMember || !Net.Is_SameInstance(*pMember) || 0 == pMember->iHP)
+				continue;
+			++iTotal;
+			/* 같은 방에 있어야 캐릭터가 있다 (다른 방이면 아직 도착 안 함) */
+			const shared_ptr<CPlayer> pRemote = m_Actors.Find_RemotePlayer(iID);
+			if (pRemote && Is_AtGate(pRemote->Get_Position()))
+				++iArrived;
+		}
+	}
+
+	if (0 == iTotal || iArrived < iTotal)
+	{
+		if (isLocalArrived && m_pPartyUI)
+			m_pPartyUI->Set_Status("파티원을 기다리는 중 (" + to_string(iArrived) + "/" + to_string(iTotal) + ")");
+		return;
+	}
+
+	/* 전원 도착. 방장 한 사람만 결정해서 알린다 (각자 판단하면 0.1초 늦게 보이는 상대 위치 때문에 서로 결론이 엇갈릴 수 있음) */
+	if (!m_Network.Is_MonsterHost())
+		return;
+	const uint32_t iNext = m_Data.iRoom + 1;
+	Net.Send_RoomMove(static_cast<uint8_t>(iNext));
+	Start_RoomMove(iNext);
+}
+
+void CLevel_Field::Start_RoomMove(uint32_t iNextRoom)
+{
+	if (ROOM_PHASE::NONE != m_eRoomPhase || m_isLeaving || iNextRoom >= m_Data.Get_NumRooms())
+		return;
+
+	m_eRoomPhase = ROOM_PHASE::FADE_OUT;
+	m_iNextRoom = iNextRoom;
+	m_pFade->Fade_Out(FADE_TIME);
+	if (auto pLocal = m_Actors.Get_LocalPlayer())
+		pLocal->Set_InputBlocked(CPlayer::INPUT_BLOCK::ROOM_MOVE, true);
+}
+
+void CLevel_Field::Update_RoomMove()
+{
+	/* 방장이 보낸 "다음 방" (지금 방에서 보낸 것만 CNetSync가 남겨 둔다) */
+	uint8_t iNext = 0;
+	if (CNetSync::Get().Pop_RoomMove(iNext) && iNext == m_Data.iRoom + 1)
+		Start_RoomMove(iNext);
+
+	/* 레벨을 떠나는 중이면 그 암전이 우선 (밝아지게 하지 않음) */
+	if (ROOM_PHASE::NONE == m_eRoomPhase || m_isLeaving)
+		return;
+
+	/* 다 어두워짐 → 방 교체 → 밝아짐 → 다 밝아짐 → 입력 풀기 */
+	if (ROOM_PHASE::FADE_OUT == m_eRoomPhase)
+	{
+		if (m_pFade->Is_Black())
+		{
+			Enter_Room(m_iNextRoom);
+			m_pFade->Fade_In(FADE_TIME);
+			m_eRoomPhase = ROOM_PHASE::FADE_IN;
+		}
+		return;
+	}
+
+	if (m_pFade->Is_Clear())
+	{
+		m_eRoomPhase = ROOM_PHASE::NONE;
+		if (auto pLocal = m_Actors.Get_LocalPlayer())
+			pLocal->Set_InputBlocked(CPlayer::INPUT_BLOCK::ROOM_MOVE, false);
+	}
+}
+
+void CLevel_Field::Enter_Room(uint32_t iRoom)
+{
+	/* 1) 남은 몬스터(보통 없음, 디버그로 건너뛸 때)는 파편 없이 지운다 */
+	for (auto& pActor : m_Actors.Monsters)
+	{
+		auto pMonster = static_pointer_cast<CMonster>(pActor);
+		pMonster->Set_SkipBurst();
+		pMonster->Set_Dead();
+		m_Combat.Forget(pActor.get());
+	}
+	m_Actors.Monsters.clear();
+
+	/* 2) 맵·바닥·카메라 범위를 새 방으로. 장소(방 번호)가 바뀌어 이전 방 사람·몬스터 상태는 더 이상 받지 않는다 */
+	m_Data.Select_Room(iRoom);
+	Apply_Floor();
+	m_pBackGround->Set_Map(m_Data);
+	m_isRoomCleared = false;
+	CNetSync::Get().Set_Room(static_cast<uint8_t>(iRoom));
+	m_pCamera->Get_Camera().fMapRight = m_Data.fWidth;
+
+	/* 3) 몬스터 (번호는 방 안 순서 → 모든 클라가 같은 번호) */
+	Ready_Layer_Monster(TEXT("Layer_Monster"));
+
+	/* 4) 나: 방 시작 위치. 파티면 파티 순서대로 깊이를 비켜 서서 겹치지 않게 */
+	if (const shared_ptr<CPlayer> pLocal = m_Actors.Get_LocalPlayer())
+	{
+		float3_t vStart = m_Data.vStart;
+		const vector<uint16_t>& Party = CNetSync::Get().Get_PartyMembers();
+		const auto iter = find(Party.begin(), Party.end(), CNetSync::Get().Get_MyID());
+		if (iter != Party.end())
+		{
+			const f32_t fIndex = static_cast<f32_t>(iter - Party.begin());
+			const f32_t fCenter = (static_cast<f32_t>(Party.size()) - 1.f) * 0.5f;
+			vStart.y = clamp(vStart.y + (fIndex - fCenter) * ROOM_START_SPREAD, g_fFloorTop, g_fFloorBottom);
+		}
+		pLocal->Teleport(vStart, 1.f);
+		m_pCamera->Snap(vStart.x);
+	}
 }
 
 void CLevel_Field::Forward_CameraShake()

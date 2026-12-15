@@ -299,6 +299,14 @@ HRESULT CPartyUI::Render()
 	/* 알림 문구 (화면 위쪽 가운데, 끝날 때 흐려짐) */
 	const float2_t vView = Get_ViewSize();
 	f32_t fY = roundf(vView.y * 0.2f);
+	if (!m_strStatus.empty())
+	{
+		/* 글자 뒤 반투명 띠 (밝은 배경에서도 읽히게) */
+		const f32_t fWidth = m_pFontCom->Measure(m_strStatus) + 24.f;
+		Draw_Rect(float4_t((vView.x - fWidth) * 0.5f, fY - 4.f, (vView.x + fWidth) * 0.5f, fY + m_pFontCom->Get_LineHeight() + 4.f), float4_t(0.f, 0.f, 0.f, 0.55f));
+		Draw_Text(*m_pFontCom, m_strStatus, vView.x * 0.5f, fY, COLOR_NOTICE, CBitmapFont::ALIGN::CENTER);
+		fY += m_pFontCom->Get_LineHeight() + 10.f;
+	}
 	for (auto& Notice : m_Notices)
 	{
 		const f32_t fAlpha = min(1.f, (NOTICE_TIME - Notice.fTime) / NOTICE_FADE);

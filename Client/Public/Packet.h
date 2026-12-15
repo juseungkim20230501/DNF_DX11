@@ -20,7 +20,7 @@ namespace Client
 	using Engine::PACKET_HEADER;
 	using Engine::NET_PACKET;
 
-	constexpr uint16_t PROTOCOL_VERSION = 8;		/* 2: STATE, 3: ACTION, 4: 몬스터 동기화 (STATE에 레벨 체류 시간, MONSTER_STATE, HIT), 5: STATE에 플래그(맞을 수 있음), 6: 레벨 → 장소(레벨 + 인스턴스), 7: 이름·파티·던전 동시 입장, 8: STATE에 HP (파티원 HUD), DUNGEON_RESULT */
+	constexpr uint16_t PROTOCOL_VERSION = 10;		/* 2: STATE, 3: ACTION, 4: 몬스터 동기화 (STATE에 레벨 체류 시간, MONSTER_STATE, HIT), 5: STATE에 플래그(맞을 수 있음), 6: 레벨 → 장소(레벨 + 인스턴스), 7: 이름·파티·던전 동시 입장, 8: STATE에 HP (파티원 HUD), DUNGEON_RESULT, 9: 장소에 던전 방 번호, ROOM_MOVE, 10: 한 방 몬스터 상한 32 → 48 */
 	constexpr uint16_t DEFAULT_PORT = 7777;
 	constexpr uint32_t MAX_PLAYERS = 8;			/* 한 서버 최대 인원 */
 	constexpr uint32_t MAX_PARTY = 4;			/* 파티 하나 최대 인원 (원작과 같음) */
@@ -57,6 +57,7 @@ namespace Client
 		MONSTER_STATE,		/* 방장 → 모두: 그 레벨 몬스터 전부의 상태 (초당 20번, 길이가 몬스터 수에 따라 다름) */
 		HIT,				/* 방장이 아닌 사람 → 방장: 내가 몬스터를 때렸다 (방장만 적용) */
 		DUNGEON_RESULT,		/* 던전 클리어 순간 내 기록 (시간·준 데미지·히트·받은 데미지) → 결과창 파티원 줄 */
+		ROOM_MOVE,			/* 몬스터 방장 → 같은 방 사람들: 파티원 전원이 게이트에 왔다, 다음 방으로 */
 		END
 	};
 
@@ -82,13 +83,16 @@ namespace Client
 	constexpr uint16_t PARTY_INSTANCE_BASE = 0x8000;
 
 #pragma pack(push, 1)
-	/* 장소 = (레벨, 인스턴스). 둘 다 같아야 같은 곳 */
+	/* 장소 = (레벨, 인스턴스, 방). 셋 다 같아야 같은 곳.
+	   방 = 던전 안 방 번호 (방이 하나뿐인 레벨은 0). 방이 다르면 몬스터 번호가 같아도 다른 몬스터라 서로의 상태·HIT를 받지 않는다 */
 	typedef struct tagNetPlace
 	{
 		uint8_t		iLevel = 0xFF;		/* LEVEL 값 (0xFF = 아직 모름) */
 		uint16_t	iInstance = 0;
+		uint8_t		iRoom = 0;
 
-		bool operator==(const tagNetPlace& Other) const { return iLevel == Other.iLevel && iInstance == Other.iInstance; }
+		bool Is_SameInstance(const tagNetPlace& Other) const { return iLevel == Other.iLevel && iInstance == Other.iInstance; }
+		bool operator==(const tagNetPlace& Other) const { return Is_SameInstance(Other) && iRoom == Other.iRoom; }
 		bool operator!=(const tagNetPlace& Other) const { return !(*this == Other); }
 	} NET_PLACE;
 
@@ -194,7 +198,7 @@ namespace Client
 		uint16_t		iSenderID = 0;		/* 서버가 채움 */
 	} RELAY_HEADER;
 
-	/* 위치 상태 (63바이트 × 초당 20번 ≈ 1.3KB/초)
+	/* 위치 상태 (64바이트 × 초당 20번 ≈ 1.3KB/초)
 	   받는 쪽은 이 값들을 시각과 함께 쌓아 두고 0.1초 늦게, 두 값 사이를 채워(보간) 그린다 */
 	typedef struct tagPktState
 	{
@@ -210,7 +214,7 @@ namespace Client
 		char			szClip[CLIP_NAME_LEN] = {};
 	} PKT_STATE;
 
-	/* 동작 시작 이벤트 (38바이트, 동작을 시작할 때만)
+	/* 동작 시작 이벤트 (39바이트, 동작을 시작할 때만)
 	   받는 쪽은 위치와 같은 0.1초 지연 시점에 원격 캐릭터에 그 동작을 건다
 	   → 동작 데이터의 이펙트·투사체·버프·슈퍼아머 외곽선이 그대로 나온다 (판정·데미지는 안 함) */
 	typedef struct tagPktAction
@@ -224,7 +228,9 @@ namespace Client
 
 	/* 몬스터 하나의 상태 (64바이트). 방장이 계산한 결과 그대로 */
 	constexpr size_t MONSTER_CLIP_LEN = 16;
-	constexpr uint32_t MAX_NET_MONSTERS = 32;
+	/* 한 방 몬스터 수 상한: 방장이 방 전체를 패킷 하나로 보낸다 (12 + 48 × 64 = 3084바이트 ≤ MAX_PACKET_SIZE, 아래 static_assert).
+	   넘으면 다른 사람 화면에서 넘친 몬스터가 "사라짐"으로 보이므로 레벨 데이터를 읽을 때 막는다 (Load_FieldData) */
+	constexpr uint32_t MAX_NET_MONSTERS = 48;
 	typedef struct tagNetMonster
 	{
 		uint8_t		iID = 0;			/* 레벨 데이터 "monsters" 안의 순서 (모든 클라가 같은 표로 만들므로 같은 몬스터 = 같은 번호) */
@@ -250,7 +256,7 @@ namespace Client
 		uint8_t			iCount = 0;			/* 살아 있는(아직 안 사라진) 몬스터 수. 목록에 없는 번호 = 사라짐 */
 	} PKT_MONSTER_STATE;
 
-	/* 몬스터 때림 (38바이트). 판정은 때린 사람 화면 기준 → 방장은 위치를 다시 검사하지 않고 그대로 적용한다 */
+	/* 몬스터 때림 (39바이트). 판정은 때린 사람 화면 기준 → 방장은 위치를 다시 검사하지 않고 그대로 적용한다 */
 	typedef struct tagPktHit
 	{
 		RELAY_HEADER	Relay;
@@ -263,7 +269,7 @@ namespace Client
 		char			szAction[CLIP_NAME_LEN] = {};	/* 동작 또는 투사체 이름 → 방장이 때린 사람의 동작 표에서 hit 데이터를 찾는다 */
 	} PKT_HIT;
 
-	/* 던전 결과 (23바이트, 클리어 순간 한 번). 각자 자기 기록만 보낸다 → 결과창은 받은 것을 모아 파티원 줄을 만든다 */
+	/* 던전 결과 (24바이트, 클리어 순간 한 번). 각자 자기 기록만 보낸다 → 결과창은 받은 것을 모아 파티원 줄을 만든다 */
 	typedef struct tagPktDungeonResult
 	{
 		RELAY_HEADER	Relay;
@@ -273,6 +279,14 @@ namespace Client
 		uint16_t		iHits = 0;			/* 맞힌 횟수 */
 		uint32_t		iTaken = 0;			/* 내가 받은 데미지 합 */
 	} PKT_DUNGEON_RESULT;
+
+	/* 다음 방으로 (11바이트). 지금 방(Place) 사람만 받아들인다 → 이미 옮겼거나 다른 던전이면 무시 */
+	typedef struct tagPktRoomMove
+	{
+		RELAY_HEADER	Relay;
+		NET_PLACE		Place;				/* 보낸 사람이 있던 방 */
+		uint8_t			iNextRoom = 0;
+	} PKT_ROOM_MOVE;
 #pragma pack(pop)
 
 	constexpr uint8_t HIT_FLAG_PROJECTILE = 0x01;
@@ -306,12 +320,13 @@ namespace Client
 
 	static_assert(sizeof(PACKET_HEADER) == 4, "packet header must be 4 bytes");
 	static_assert(sizeof(RELAY_HEADER) == 6, "relay header must be 6 bytes");
-	static_assert(sizeof(NET_PLACE) == 3, "place size changed: check PROTOCOL_VERSION");
-	static_assert(sizeof(PKT_STATE) == 63, "state packet size changed: check PROTOCOL_VERSION");
-	static_assert(sizeof(PKT_ACTION) == 38, "action packet size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(NET_PLACE) == 4, "place size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(PKT_STATE) == 64, "state packet size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(PKT_ACTION) == 39, "action packet size changed: check PROTOCOL_VERSION");
 	static_assert(sizeof(NET_MONSTER) == 64, "monster entry size changed: check PROTOCOL_VERSION");
-	static_assert(sizeof(PKT_MONSTER_STATE) == 14, "monster state header size changed: check PROTOCOL_VERSION");
-	static_assert(sizeof(PKT_HIT) == 38, "hit packet size changed: check PROTOCOL_VERSION");
-	static_assert(sizeof(PKT_DUNGEON_RESULT) == 23, "dungeon result packet size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(PKT_MONSTER_STATE) == 15, "monster state header size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(PKT_HIT) == 39, "hit packet size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(PKT_DUNGEON_RESULT) == 24, "dungeon result packet size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(PKT_ROOM_MOVE) == 11, "room move packet size changed: check PROTOCOL_VERSION");
 	static_assert(sizeof(PKT_MONSTER_STATE) + MAX_NET_MONSTERS * sizeof(NET_MONSTER) <= Engine::MAX_PACKET_SIZE, "monster state packet too big");
 }

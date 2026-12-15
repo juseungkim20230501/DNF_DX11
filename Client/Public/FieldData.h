@@ -41,6 +41,8 @@ typedef struct tagMapObject
 	bool_t isAdditive = { false };
 	LAYER eLayer = { LAYER::BACK };
 	f32_t fSortY = { -1.f };			/* SORT일 때 정렬 기준 y (-1 = 기본 프레임 아래쪽) */
+	int32_t iClosedFrame = { -1 };		/* 방 게이트: 방을 아직 못 깼으면 이 프레임(쇠창살)을 위에 겹쳐 그린다 (-1 = 게이트 아님) */
+	int32_t iOpenFrame = { -1 };		/* 방 게이트: 열리면 이 프레임(아치 글자 빛)을 가산으로 깜빡이며 겹쳐 그린다. 원작 색 = 하늘색 일반 방 / 빨강 마지막 방 */
 } MAP_OBJECT;
 
 typedef struct tagMonsterSpawn
@@ -49,28 +51,50 @@ typedef struct tagMonsterSpawn
 	float3_t vPosition = {};
 } MONSTER_SPAWN;
 
+/* 방 하나: 맵(배경·오브젝트·바닥)과 몬스터, 다음 방으로 가는 게이트 (방이 없는 레벨은 레벨 전체가 방 하나).
+   방을 옮길 때는 레벨을 다시 읽지 않고 같은 던전 레벨 안에서 이 값으로 바꿔 끼운다 (HP·쿨타임·버프 유지, 로딩 없음) */
+typedef struct tagFieldRoom
+{
+	f32_t fWidth = { 1280.f };
+	vector<MAP_LAYER> Layers;
+	vector<MAP_OBJECT> Objects;
+	f32_t fFloor[4] = { 30.f, 420.f, 1250.f, 590.f };
+	vector<MONSTER_SPAWN> Monsters;
+	float3_t vStart = { 100.f, 505.f, 0.f };	/* 이 방에 들어왔을 때 시작 위치 (첫 방은 레벨 "spawns") */
+	bool_t hasGate = { false };					/* 다음 방 게이트가 있나 (마지막 방은 없음 → 다 잡으면 던전 클리어) */
+	f32_t fGateBox[4] = {};						/* 게이트 바닥 영역 [왼쪽, 위(y), 오른쪽, 아래(y)]. 파티원 전원의 발이 이 안이면 다음 방 */
+} FIELD_ROOM;
+
 /* 네트워크에서 이 레벨을 누구와 같이 쓰나 (인스턴스 번호 규칙은 Packet.h PARTY_INSTANCE_BASE 위 설명) */
 enum class NET_INSTANCE { SHARED, PRIVATE, PARTY };
 
-typedef struct tagFieldData
+/* 레벨 하나 = 방 하나 이상. FIELD_ROOM 부분(폭·레이어·오브젝트·바닥·몬스터·시작 위치·게이트) = 지금 방(iRoom).
+   방을 바꾸면 그 부분만 Rooms[i]로 덮어쓴다 → 다른 코드(배경·카메라·로더·편집기)는 방을 몰라도 된다 */
+typedef struct tagFieldData : public FIELD_ROOM
 {
-	f32_t fWidth = { 1280.f };			/* 맵 폭 (카메라가 맵 밖을 보지 않게 막는다. 화면보다 좁으면 가운데) */
-	vector<MAP_LAYER> Layers;
-	vector<MAP_OBJECT> Objects;
 	vector<string> Palette;				/* "palette" 폴더(Resources/Sprites/maps/<폴더>)의 모든 시트: 맵 편집 창에서 오브젝트로 추가할 수 있는 것 */
-	f32_t fFloor[4] = { 30.f, 420.f, 1250.f, 590.f };	/* 왼쪽, 위, 오른쪽, 아래 */
 	bool_t isSkillEnabled = { false };	/* 마을 false, 던전 true */
 	NET_INSTANCE eInstance = { NET_INSTANCE::SHARED };	/* "instance": "shared"(엘븐가드, 모두) / "private"(세리아 방, 나만) / "party"(던전, 같은 파티만) */
 	map<string, float3_t> Spawns;		/* 이전 레벨 이름 → 시작 위치 ("default" = 그 밖) */
 	vector<PORTAL_DESC> Portals;
-	vector<MONSTER_SPAWN> Monsters;
 	LEVEL eClearTo = { LEVEL::END };	/* 몬스터를 다 잡으면 돌아갈 레벨 (END = 클리어 없음) */
+
+	/* 던전 방 ("rooms"). 비어 있으면 방이 하나뿐인 레벨 (FIELD_ROOM 부분이 그대로 그 방) */
+	vector<FIELD_ROOM> Rooms;
+	uint32_t iRoom = {};
+
+	/* 지금 방을 바꾼다 (FIELD_ROOM 부분을 그 방 것으로) */
+	void Select_Room(uint32_t iIndex);
+	uint32_t Get_NumRooms() const { return Rooms.empty() ? 1u : static_cast<uint32_t>(Rooms.size()); }
+	bool_t Is_LastRoom() const { return iRoom + 1 >= Get_NumRooms(); }
+	/* 몬스터가 나오는 레벨 (어느 방이든) = 클리어가 있는 레벨 */
+	bool_t Has_Monsters() const { return !Get_MonsterNames().empty(); }
 
 	/* 이전 레벨에 맞는 시작 위치 */
 	float3_t Get_Spawn(LEVEL ePrevLevel) const;
-	/* 배경·오브젝트·팔레트 시트 이름 (중복 제거, 로더용) */
+	/* 배경·오브젝트·팔레트 시트 이름 (모든 방, 중복 제거, 로더용) */
 	vector<string> Get_SheetNames() const;
-	/* 몬스터 종류 이름 (중복 제거, 로더용) */
+	/* 몬스터 종류 이름 (모든 방, 중복 제거, 로더용) */
 	vector<string> Get_MonsterNames() const;
 } FIELD_DATA;
 
@@ -105,7 +129,7 @@ LEVEL Find_Level(const string& strName);
 bool_t Is_FieldLevel(LEVEL eLevel);
 
 HRESULT Load_FieldData(LEVEL eLevel, FIELD_DATA& Out);
-/* 맵 편집 결과 저장: 파일의 "width"·"layers"·"objects"만 바꾸고 나머지 키는 그대로 둔다 */
+/* 맵 편집 결과 저장: 파일의 "width"·"layers"·"objects"만 바꾸고 나머지 키는 그대로 둔다 (방이 있으면 지금 방 것) */
 HRESULT Save_FieldMap(LEVEL eLevel, const FIELD_DATA& Data);
 
 NS_END

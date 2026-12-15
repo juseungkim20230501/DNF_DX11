@@ -56,7 +56,8 @@ void CLevel_Field::Update_DebugTitle()
 		s_fWindow = 0.f;
 	}
 	s_fShown = max(s_fShown, s_fMaxDelta);
-	string strTitle = string("DNF - ") + Get_LevelName(m_eLevel) + ":" + to_string(CNetSync::Get().Get_Place().iInstance) + " dtmax" + to_string(static_cast<int32_t>(s_fShown * 1000.f)) + "ms";
+	string strTitle = string("DNF - ") + Get_LevelName(m_eLevel) + ":" + to_string(CNetSync::Get().Get_Place().iInstance)
+		+ (m_Data.Get_NumRooms() > 1 ? " room" + to_string(m_Data.iRoom + 1) + "/" + to_string(m_Data.Get_NumRooms()) + (m_isRoomCleared ? "open" : "") : string()) + " dtmax" + to_string(static_cast<int32_t>(s_fShown * 1000.f)) + "ms";
 	if (m_Actors.iLocalPlayer < m_Actors.Players.size())
 	{
 		const float3_t vPos = m_Actors.Players[m_Actors.iLocalPlayer]->Get_Position();
@@ -135,6 +136,21 @@ void CLevel_Field::Render_Panel_Debug()
 	ImGui::SameLine();
 	if (ImGui::SmallButton("Spawn Monsters"))		/* 테스트용: 처음 배치를 한 번 더 */
 		Ready_Layer_Monster(TEXT("Layer_Monster"));
+	if (m_Data.Get_NumRooms() > 1)
+	{
+		ImGui::SameLine();
+		ImGui::Text("Room %u/%u%s", m_Data.iRoom + 1, m_Data.Get_NumRooms(), m_isRoomCleared ? " (gate open)" : "");
+		/* 테스트용: 게이트 조건 없이 다음 방 (방장이면 다른 사람도 같이) */
+		if (!m_Data.Is_LastRoom() && m_Network.Is_MonsterHost())
+		{
+			ImGui::SameLine();
+			if (ImGui::SmallButton("Next Room"))
+			{
+				CNetSync::Get().Send_RoomMove(static_cast<uint8_t>(m_Data.iRoom + 1));
+				Start_RoomMove(m_Data.iRoom + 1);
+			}
+		}
+	}
 	ImGui::Text("Hits : %u", m_Combat.Get_HitCount());
 	for (size_t i = 0; i < m_Actors.Monsters.size(); ++i)
 	{
@@ -856,6 +872,14 @@ void CLevel_Field::Render_Panel_Map()
 		Data.Objects = m_pBackGround->Get_Objects();
 		Data.fWidth = m_pBackGround->Get_MapWidth();
 		m_isMapSaved = SUCCEEDED(Save_FieldMap(m_eLevel, Data));
+		/* 방이 있으면 지금 방 데이터도 고친 값으로 (다른 방에 갔다 와도 유지) */
+		if (m_isMapSaved && m_Data.iRoom < m_Data.Rooms.size())
+		{
+			FIELD_ROOM& Room = m_Data.Rooms[m_Data.iRoom];
+			Room.Layers = Data.Layers;
+			Room.Objects = Data.Objects;
+			Room.fWidth = Data.fWidth;
+		}
 	}
 	if (m_isMapSaved)
 	{
@@ -946,6 +970,8 @@ void CLevel_Field::Render_MapObjectEditor()
 		Object.eLayer = static_cast<MAP_OBJECT::LAYER>(iLayer);
 	if (MAP_OBJECT::LAYER::SORT == Object.eLayer)
 		ImGui::DragFloat("Sort Y (-1 auto)", &Object.fSortY, 1.f, -1.f, 2000.f, "%.0f");
+	ImGui::InputInt("Closed Frame (-1 none)", &Object.iClosedFrame);
+	ImGui::InputInt("Open Frame (-1 none)", &Object.iOpenFrame);
 	ImGui::Checkbox("Additive", &Object.isAdditive);
 
 	if (ImGui::Button("Duplicate"))
@@ -1030,6 +1056,13 @@ void CLevel_Field::Render_MapEditOverlay()
 		Draw_Rect(Portal.fBox[0], Portal.fBox[1], Portal.fBox[2], Portal.fBox[3], IM_COL32(200, 100, 255, 255), 2.f);
 		const float2_t vText = m_pCamera->Get_Camera().To_Screen(Portal.fBox[0], Portal.fBox[1]);
 		pDrawList->AddText(ImVec2(vText.x + 2.f, vText.y - 16.f), IM_COL32(200, 100, 255, 255), Get_LevelName(Portal.eTo));
+	}
+	/* 방 게이트 바닥 영역 (파티원 전원의 발이 이 안이면 다음 방) */
+	if (m_Data.hasGate)
+	{
+		Draw_Rect(m_Data.fGateBox[0], m_Data.fGateBox[1], m_Data.fGateBox[2], m_Data.fGateBox[3], IM_COL32(255, 200, 60, 255), 2.f);
+		const float2_t vText = m_pCamera->Get_Camera().To_Screen(m_Data.fGateBox[0], m_Data.fGateBox[1]);
+		pDrawList->AddText(ImVec2(vText.x + 2.f, vText.y - 16.f), IM_COL32(255, 200, 60, 255), "gate");
 	}
 
 	/* 오브젝트 테두리 (고른 것은 노란색 + 번호) */

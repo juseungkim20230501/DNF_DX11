@@ -178,6 +178,16 @@ public:
 	void Enter_Level(uint8_t iLevel, NET_INSTANCE eInstance);
 	NET_PLACE Get_Place() const;
 	bool_t Is_SamePlace(const MEMBER& Member) const { return Member.Place == Get_Place(); }
+	/* 같은 던전(레벨·인스턴스)인가. 방은 달라도 됨 (게이트에서 파티원을 기다릴 때) */
+	bool_t Is_SameInstance(const MEMBER& Member) const { return Member.Place.Is_SameInstance(Get_Place()); }
+
+	/* ---- 던전 방 ----
+	   방을 옮기면 장소가 바뀐다 → 이전 방 사람·몬스터 상태·HIT는 자동으로 무시된다.
+	   방장이 "파티원 전원이 게이트에 왔다"고 판단하면 Send_RoomMove → 같은 방 사람들이 Pop_RoomMove로 받아 같이 옮긴다 */
+	void Set_Room(uint8_t iRoom);
+	uint8_t Get_Room() const { return m_iRoom; }
+	void Send_RoomMove(uint8_t iNextRoom);
+	bool_t Pop_RoomMove(uint8_t& iNextRoom);
 
 	/* 레벨이 매 프레임 부른다. 접속 중이면 SEND_INTERVAL마다 STATE를 보낸다 */
 	void Send_LocalState(const float3_t& vPos, f32_t fDir, const string& strClip, f32_t fClipTime, bool_t isHittable, int32_t iHP, int32_t iMaxHP);
@@ -254,6 +264,8 @@ private:
 	uint32_t			m_iNumSent = 0;
 	f64_t				m_fLevelEnterTime = 0.0;
 	uint8_t				m_iLevel = 0xFF;
+	uint8_t				m_iRoom = 0;
+	int32_t				m_iRoomMove = -1;		/* 받은 다음 방 (-1 = 없음) */
 	NET_INSTANCE		m_eInstance = NET_INSTANCE::SHARED;
 	uint16_t			m_iPartyID = 0;			/* 0 = 파티 없음 (서버가 S_PARTY_UPDATE로 알려 줌) */
 	uint16_t			m_iPartyLeaderID = 0;

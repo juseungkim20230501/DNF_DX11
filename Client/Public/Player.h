@@ -78,8 +78,18 @@ public:
 	/* 마을에서는 끄고 던전에서는 켠다 (방 데이터가 정한다) */
 	bool_t Is_SkillEnabled() const { return m_isSkillEnabled; }
 	void Set_SkillEnabled(bool_t isEnabled) { m_isSkillEnabled = isEnabled; }
-	/* UI 창(던전 선택 등)이 열려 있는 동안 키 입력을 받지 않는다 */
-	void Set_InputBlocked(bool_t isBlocked) { m_isInputBlocked = isBlocked; }
+	/* 키 입력 막기. 막는 이유마다 따로 켜고 끈다 → 하나가 풀어도 다른 이유가 남아 있으면 계속 막힘
+	   (예: 결과창이 막은 것을 방 이동 암전이 끝나며 풀어 버리는 일이 없다) */
+	enum class INPUT_BLOCK : uint32_t { WINDOW = 1 << 0, RESULT = 1 << 1, ROOM_MOVE = 1 << 2, LEVEL_LEAVE = 1 << 3 };
+	void Set_InputBlocked(INPUT_BLOCK eReason, bool_t isBlocked)
+	{
+		if (isBlocked)
+			m_iInputBlock |= static_cast<uint32_t>(eReason);
+		else
+			m_iInputBlock &= ~static_cast<uint32_t>(eReason);
+	}
+	/* 던전 다음 방으로: 동작·점프·피격 반응·날아가던 이펙트(투사체)를 버리고 그 자리에 대기 자세로 선다. 버프·쿨타임·HP는 그대로 */
+	void Teleport(const float3_t& vPosition, f32_t fDir);
 
 	CQuickSlot& Get_QuickSlot() { return m_QuickSlot; }
 	HRESULT Save_QuickSlot() const;
@@ -132,7 +142,7 @@ protected:
 protected:
 	uint32_t m_iPlayerID = {};
 	bool_t m_isLocal = { true };
-	bool_t m_isInputBlocked = { false };
+	uint32_t m_iInputBlock = {};			/* INPUT_BLOCK 비트 (0 = 입력 받음) */
 
 	STATE m_eState = { STATE::IDLE };
 	f32_t m_fVelocityZ = {};

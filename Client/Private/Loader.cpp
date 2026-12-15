@@ -11,6 +11,7 @@
 #include "Hud.h"
 #include "MonsterHud.h"
 #include "DungeonResult.h"
+#include "ScreenFade.h"
 #include "EffectTable.h"
 #include "Camera_Player.h"
 
@@ -205,6 +206,10 @@ HRESULT CLoader::Ready_For_Static()
         CDungeonResult::Create(m_pDevice, m_pContext))))
         return E_FAIL;
 
+    if (FAILED(CGameInstance::Get().Add_Prototype(iStatic, TEXT("Prototype_GameObject_ScreenFade"),
+        CScreenFade::Create(m_pDevice, m_pContext))))
+        return E_FAIL;
+
     /* For. 데미지 숫자 (모든 필드 레벨 공용): 원작 데미지 폰트 시트 + 오브젝트 */
     if (FAILED(Add_SpriteSheet(iStatic, TEXT("Prototype_Component_SpriteSheet_Common_damagefont"), TEXT("../Resources/Sprites/common/damagefont"))))
         return E_FAIL;
@@ -243,7 +248,7 @@ HRESULT CLoader::Ready_For_Field(LEVEL eLevel)
             return E_FAIL;
     }
 
-    if (Data.Monsters.empty())
+    if (!Data.Has_Monsters())       /* 모든 방 기준 */
         return S_OK;
 
     Set_LoadingText(TEXT("Loading Monsters..."));

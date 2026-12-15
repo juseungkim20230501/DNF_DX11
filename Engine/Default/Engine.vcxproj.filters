@@ -159,6 +159,9 @@
     <ClInclude Include="..\Public\UIObject.h">
       <Filter>02. Utility\02. GameObject\UI</Filter>
     </ClInclude>
+    <ClInclude Include="..\Public\ScreenFade.h">
+      <Filter>02. Utility\02. GameObject\UI</Filter>
+    </ClInclude>
     <ClInclude Include="..\Public\Graphic_Device.h">
       <Filter>01. System\01. Device\Graphic</Filter>
     </ClInclude>
@@ -249,6 +252,9 @@
       <Filter>02. Utility\02. GameObject\Camera</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\UIObject.cpp">
+      <Filter>02. Utility\02. GameObject\UI</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\ScreenFade.cpp">
       <Filter>02. Utility\02. GameObject\UI</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\Graphic_Device.cpp">

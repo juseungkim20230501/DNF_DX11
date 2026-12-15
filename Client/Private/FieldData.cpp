@@ -3,6 +3,7 @@
 #include <filesystem>
 
 #include "JsonUtil.h"
+#include "Packet.h"
 
 const char* Client::Get_LevelName(LEVEL eLevel)
 {
@@ -50,6 +51,13 @@ vector<string> Client::tagFieldData::Get_SheetNames() const
 		Add(Layer.strSheet);
 	for (auto& Object : Objects)
 		Add(Object.strSheet);
+	for (auto& Room : Rooms)
+	{
+		for (auto& Layer : Room.Layers)
+			Add(Layer.strSheet);
+		for (auto& Object : Room.Objects)
+			Add(Object.strSheet);
+	}
 	for (auto& strSheet : Palette)
 		Add(strSheet);
 	return Names;
@@ -58,12 +66,23 @@ vector<string> Client::tagFieldData::Get_SheetNames() const
 vector<string> Client::tagFieldData::Get_MonsterNames() const
 {
 	vector<string> Names;
-	for (auto& Spawn : Monsters)
-	{
-		if (Names.end() == find(Names.begin(), Names.end(), Spawn.strName))
-			Names.push_back(Spawn.strName);
-	}
+	auto Add = [&](const vector<MONSTER_SPAWN>& Spawns) {
+		for (auto& Spawn : Spawns)
+			if (Names.end() == find(Names.begin(), Names.end(), Spawn.strName))
+				Names.push_back(Spawn.strName);
+	};
+	Add(Monsters);
+	for (auto& Room : Rooms)
+		Add(Room.Monsters);
 	return Names;
+}
+
+void Client::tagFieldData::Select_Room(uint32_t iIndex)
+{
+	if (iIndex >= Rooms.size())
+		return;
+	iRoom = iIndex;
+	static_cast<FIELD_ROOM&>(*this) = Rooms[iIndex];
 }
 
 static string Get_FieldPath(LEVEL eLevel)
@@ -87,17 +106,13 @@ HRESULT Client::Load_DungeonList(DUNGEON_LIST& Out)
 	return S_OK;
 }
 
-HRESULT Client::Load_FieldData(LEVEL eLevel, FIELD_DATA& Out)
+static void Parse_Room(const json_t& Json, FIELD_ROOM& Out)
 {
-	json_t Json;
-	if (!Json_Load(Get_FieldPath(eLevel), Json, false))
-		return E_FAIL;
-
-	Out = FIELD_DATA{};
-	Out.fWidth = Json.value("width", 1280.f);
+	Out.fWidth = Json.value("width", Out.fWidth);
 
 	if (Json.contains("layers"))
 	{
+		Out.Layers.clear();
 		for (auto& Item : Json["layers"])
 		{
 			MAP_LAYER Layer{};
@@ -120,12 +135,10 @@ HRESULT Client::Load_FieldData(LEVEL eLevel, FIELD_DATA& Out)
 		}
 	}
 	Json_ReadArray(Json, "floor", Out.fFloor, 4);
-	Out.isSkillEnabled = Json.value("skills", false);
-	const string strInstance = Json.value("instance", string("shared"));
-	Out.eInstance = ("private" == strInstance) ? NET_INSTANCE::PRIVATE : ("party" == strInstance) ? NET_INSTANCE::PARTY : NET_INSTANCE::SHARED;
 
 	if (Json.contains("objects"))
 	{
+		Out.Objects.clear();
 		for (auto& Item : Json["objects"])
 		{
 			MAP_OBJECT Object{};
@@ -147,9 +160,68 @@ HRESULT Client::Load_FieldData(LEVEL eLevel, FIELD_DATA& Out)
 			const string strLayer = Item.value("layer", string("back"));
 			Object.eLayer = "sort" == strLayer ? MAP_OBJECT::LAYER::SORT : "front" == strLayer ? MAP_OBJECT::LAYER::FRONT : MAP_OBJECT::LAYER::BACK;
 			Object.fSortY = Item.value("sort_y", -1.f);
+			Object.iClosedFrame = Item.value("closed_frame", -1);
+			Object.iOpenFrame = Item.value("open_frame", -1);
 			Out.Objects.push_back(Object);
 		}
 	}
+
+	if (Json.contains("monsters"))
+	{
+		Out.Monsters.clear();
+		for (auto& Item : Json["monsters"])
+			Out.Monsters.push_back(MONSTER_SPAWN{ Item.value("name", string()), float3_t(Item["pos"][0], Item["pos"][1], 0.f) });
+	}
+
+	f32_t fStart[2] = { Out.vStart.x, Out.vStart.y };
+	if (Json_ReadRange(Json, "start", fStart))
+		Out.vStart = float3_t(fStart[0], fStart[1], 0.f);
+
+	if (Json.contains("gate"))
+		Out.hasGate = Json_ReadArray(Json["gate"], "box", Out.fGateBox, 4);
+}
+
+HRESULT Client::Load_FieldData(LEVEL eLevel, FIELD_DATA& Out)
+{
+	json_t Json;
+	if (!Json_Load(Get_FieldPath(eLevel), Json, false))
+		return E_FAIL;
+
+	Out = FIELD_DATA{};
+
+	/* 맵·몬스터·게이트 = 방 하나의 값. 방 목록이 없으면 파일 맨 위가 그 방.
+	   방 목록이 있으면 각 방은 맨 위 값(배경 레이어·바닥 등)을 물려받고 적힌 키만 바꾼다 (몬스터·게이트·오브젝트는 방마다) */
+	FIELD_ROOM Base{};
+	Parse_Room(Json, Base);
+	if (Json.contains("rooms"))
+	{
+		for (auto& Item : Json["rooms"])
+		{
+			FIELD_ROOM Room = Base;
+			Room.Monsters.clear();
+			Room.Objects.clear();
+			Room.hasGate = false;
+			Parse_Room(Item, Room);
+			Out.Rooms.push_back(std::move(Room));
+		}
+	}
+
+	/* 한 방 몬스터 수 상한 (Packet.h MAX_NET_MONSTERS 설명) */
+	auto Is_TooMany = [](const FIELD_ROOM& Room) { return Room.Monsters.size() > MAX_NET_MONSTERS; };
+	if (Is_TooMany(Base) || any_of(Out.Rooms.begin(), Out.Rooms.end(), Is_TooMany))
+	{
+		MSG_BOX("Too many monsters in one room (MAX_NET_MONSTERS)");
+		return E_FAIL;
+	}
+
+	if (Out.Rooms.empty())
+		static_cast<FIELD_ROOM&>(Out) = Base;
+	else
+		Out.Select_Room(0);
+
+	Out.isSkillEnabled = Json.value("skills", false);
+	const string strInstance = Json.value("instance", string("shared"));
+	Out.eInstance = ("private" == strInstance) ? NET_INSTANCE::PRIVATE : ("party" == strInstance) ? NET_INSTANCE::PARTY : NET_INSTANCE::SHARED;
 
 	/* 팔레트: 폴더 안 .png 중 같은 이름 .json이 있는 것 (아틀라스) */
 	const string strPalette = Json.value("palette", string());
@@ -184,12 +256,6 @@ HRESULT Client::Load_FieldData(LEVEL eLevel, FIELD_DATA& Out)
 		}
 	}
 
-	if (Json.contains("monsters"))
-	{
-		for (auto& Item : Json["monsters"])
-			Out.Monsters.push_back(MONSTER_SPAWN{ Item.value("name", string()), float3_t(Item["pos"][0], Item["pos"][1], 0.f) });
-	}
-
 	Out.eClearTo = Find_Level(Json.value("clear_to", string()));
 
 	return S_OK;
@@ -202,7 +268,11 @@ HRESULT Client::Save_FieldMap(LEVEL eLevel, const FIELD_DATA& Data)
 	if (!Json_Load(Get_FieldPath(eLevel), Json, false))
 		return E_FAIL;
 
-	Json["width"] = Data.fWidth;
+	/* 방이 있으면 지금 방 항목에 쓴다 */
+	const bool_t isRoom = !Data.Rooms.empty() && Json.contains("rooms") && Data.iRoom < Json["rooms"].size();
+	ordered_json_t& Target = isRoom ? Json["rooms"][Data.iRoom] : Json;
+
+	Target["width"] = Data.fWidth;
 
 	ordered_json_t Layers = ordered_json_t::array();
 	for (auto& Layer : Data.Layers)
@@ -222,7 +292,7 @@ HRESULT Client::Save_FieldMap(LEVEL eLevel, const FIELD_DATA& Data)
 			Item["blend"] = "add";
 		Layers.push_back(Item);
 	}
-	Json["layers"] = Layers;
+	Target["layers"] = Layers;
 
 	static const char* const pLayerNames[] = { "back", "sort", "front" };
 	ordered_json_t Objects = ordered_json_t::array();
@@ -244,9 +314,13 @@ HRESULT Client::Save_FieldMap(LEVEL eLevel, const FIELD_DATA& Data)
 			Item["layer"] = pLayerNames[ETOUI(Object.eLayer)];
 		if (MAP_OBJECT::LAYER::SORT == Object.eLayer && Object.fSortY >= 0.f)
 			Item["sort_y"] = Object.fSortY;
+		if (Object.iClosedFrame >= 0)
+			Item["closed_frame"] = Object.iClosedFrame;
+		if (Object.iOpenFrame >= 0)
+			Item["open_frame"] = Object.iOpenFrame;
 		Objects.push_back(Item);
 	}
-	Json["objects"] = Objects;
+	Target["objects"] = Objects;
 
 	return Json_Save(Get_FieldPath(eLevel), Json, 2);
 }

@@ -28,7 +28,7 @@ ENGINE_RULES = [
     (r"Prototype", r"02. Utility\01. Prototype"),
     (r"Prototype_Manager", r"02. Utility\01. Prototype\Manager"),
     (r"GameObject", r"02. Utility\02. GameObject"),
-    (r"UIObject", r"02. Utility\02. GameObject\UI"),
+    (r"UIObject|ScreenFade", r"02. Utility\02. GameObject\UI"),
     (r"TimedBatch", r"02. Utility\02. GameObject"),
     (r"Camera|Camera2D", r"02. Utility\02. GameObject\Camera"),
     (r"Object_Manager", r"02. Utility\02. GameObject\Manager"),

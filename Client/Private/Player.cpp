@@ -302,6 +302,17 @@ void CPlayer::On_HitReactionEnd()
 	m_pAnimatorCom->Play("idle", true);
 }
 
+void CPlayer::Teleport(const float3_t& vPosition, f32_t fDir)
+{
+	Reset_Motion();
+	m_HitReaction.Reset();
+	m_fHitStop = 0.f;
+	m_Effects.Clear();
+	Set_Position(vPosition);
+	m_fDir = fDir;
+	m_pAnimatorCom->Play("idle", true);
+}
+
 void CPlayer::Reset_Motion()
 {
 	/* 진행 중이던 동작·점프·대시·선입력을 모두 버리고 바닥에 세운다 */
@@ -377,7 +388,7 @@ void CPlayer::Update_Remote(f32_t fTimeDelta)
 PLAYER_INPUT CPlayer::Gather_Input() const
 {
 	/* 원격 플레이어는 키보드를 읽지 않는다. UI 창이 열려 있으면 로컬도 안 읽는다 */
-	if (!m_isLocal || m_isInputBlocked)
+	if (!m_isLocal || 0 != m_iInputBlock)
 		return PLAYER_INPUT{};
 
 	return m_KeyConfig.Build();

@@ -49,6 +49,8 @@ public:
 	void Set_Targets(vector<PICK_TARGET>&& Targets, vector<NAME_TAG>&& NameTags, bool_t isMenuEnabled);
 	/* 파티원 창의 내 칸 HP (내 HP는 네트워크로 받지 않으므로 레벨이 로컬 플레이어 값을 넣는다) */
 	void Set_MyHP(int32_t iHP, int32_t iMaxHP) { m_iMyHP = iHP; m_iMyMaxHP = iMaxHP; }
+	/* 계속 떠 있는 파티 상태 문구 ("파티원을 기다리는 중 (1/2)" 등). 알림 줄 맨 위, 비우면 안 그림 */
+	void Set_Status(const string& strStatus) { m_strStatus = strStatus; }
 	/* 마우스가 이 UI 위에 있거나 창이 떠 있음 → 레벨이 다른 클릭 처리를 하지 않게 */
 	bool_t Is_Busy() const { return m_iMenuTargetID != 0 || m_iInviteFromID != 0; }
 
@@ -92,6 +94,7 @@ private:
 		f32_t		fTime = {};
 	} NOTICE;
 	deque<NOTICE>				m_Notices;
+	string						m_strStatus;
 
 public:
 	static unique_ptr<CPartyUI> Create(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceContext> pContext);

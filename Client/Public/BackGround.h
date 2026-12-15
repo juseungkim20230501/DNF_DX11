@@ -43,6 +43,11 @@ public:
 	f32_t& Get_MapWidth() { return m_fMapWidth; }
 	bool_t Has_Sheet(const string& strSheet) const { return m_Sheets.end() != m_Sheets.find(strSheet); }
 
+	/* 던전 방을 옮길 때: 지금 방의 폭·레이어·오브젝트로 바꾼다 (시트는 모든 방 것을 처음에 다 가지고 있다) */
+	void Set_Map(const FIELD_DATA& Data);
+	/* 방 게이트 닫힘 (closed_frame이 있는 오브젝트에 쇠창살을 겹쳐 그림). 방을 깨면 연다 */
+	void Set_GateClosed(bool_t isClosed) { m_isGateClosed = isClosed; }
+
 	/* 오브젝트가 차지하는 월드 사각형 (기본 프레임과 애니메이션 첫 프레임을 합친 범위). 없으면 false */
 	bool_t Get_ObjectRect(uint32_t iIndex, float4_t& vOutRect) const;	/* (left, top, right, bottom) */
 	/* 그 점을 덮는 오브젝트 중 가장 앞에 그려지는 것 (-1 = 없음) */
@@ -54,6 +59,8 @@ private:
 	map<string, shared_ptr<CSpriteSheet>> m_Sheets;	/* 시트 이름 → 컴포넌트 */
 	f32_t m_fMapWidth = { 1280.f };
 	f32_t m_fTime = {};								/* 오브젝트 애니메이션 시간 */
+	bool_t m_isGateClosed = { true };
+	f32_t m_fGateOpenTime = {};						/* 열린 뒤 시간 (깜빡임 위상) */
 
 private:
 	const CSpriteSheet* Find_Sheet(const string& strSheet) const;

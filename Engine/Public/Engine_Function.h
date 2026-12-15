@@ -84,6 +84,12 @@ namespace Engine
 		WideCharToMultiByte(CP_UTF8, 0, strWide.data(), static_cast<int32_t>(strWide.size()), strOut.data(), iLength, nullptr, nullptr);
 		return strOut;
 	}
+
+	/* 점이 사각형 [왼쪽, 위, 오른쪽, 아래] 안인가 (경계 포함). 데이터 파일의 영역 배열(포탈·게이트 등)을 그대로 쓴다 */
+	inline bool Is_InRect(const float (&Rect)[4], float fX, float fY)
+	{
+		return fX >= Rect[0] && fY >= Rect[1] && fX <= Rect[2] && fY <= Rect[3];
+	}
 }
 
 #endif // Engine_Function_h__

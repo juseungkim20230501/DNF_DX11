@@ -28,9 +28,7 @@ HRESULT CBackGround::Initialize(void* pArg)
 	if (nullptr == pDesc->pData)
 		return E_FAIL;
 
-	m_Layers = pDesc->pData->Layers;
-	m_Objects = pDesc->pData->Objects;
-	m_fMapWidth = pDesc->pData->fWidth;
+	Set_Map(*pDesc->pData);
 
 	/* 시트마다 컴포넌트 하나 (레이어·오브젝트가 이름으로 찾는다. 텍스처는 프로토타입과 공유) */
 	for (const string& strSheet : pDesc->pData->Get_SheetNames())
@@ -46,9 +44,18 @@ HRESULT CBackGround::Initialize(void* pArg)
 	return S_OK;
 }
 
+void CBackGround::Set_Map(const FIELD_DATA& Data)
+{
+	m_Layers = Data.Layers;
+	m_Objects = Data.Objects;
+	m_fMapWidth = Data.fWidth;
+	m_isGateClosed = true;
+}
+
 void CBackGround::Update(f32_t fTimeDelta)
 {
 	m_fTime += fTimeDelta;
+	m_fGateOpenTime = m_isGateClosed ? 0.f : m_fGateOpenTime + fTimeDelta;
 }
 
 void CBackGround::Late_Update(f32_t fTimeDelta)
@@ -116,6 +123,24 @@ void CBackGround::Draw_Object(const MAP_OBJECT& Object, const CSpriteSheet& Shee
 		const int32_t iLength = Object.iAnimEnd - Object.iAnimStart + 1;
 		const int32_t iStep = static_cast<int32_t>(m_fTime * max(Object.fFps, 0.f));
 		DrawDesc.iFrame = static_cast<uint32_t>(Object.iAnimStart + iStep % iLength);
+		Sheet.Draw(DrawDesc);
+	}
+
+	/* 닫힌 게이트: 같은 캔버스 자리에 쇠창살 프레임을 위에 (같은 정렬 y → 넣은 순서대로 아치 다음) */
+	if (m_isGateClosed && Object.iClosedFrame >= 0)
+	{
+		DrawDesc.iFrame = static_cast<uint32_t>(Object.iClosedFrame);
+		Sheet.Draw(DrawDesc);
+	}
+
+	/* 열린 게이트: 아치 글자 빛을 가산으로 깜빡임 (밝기 0.35 ~ 1, 초당 1.5번) */
+	if (!m_isGateClosed && Object.iOpenFrame >= 0)
+	{
+		constexpr f32_t BLINK_HZ = 1.5f;
+		const f32_t fWave = 0.5f + 0.5f * sinf(m_fGateOpenTime * BLINK_HZ * XM_2PI);
+		DrawDesc.iFrame = static_cast<uint32_t>(Object.iOpenFrame);
+		DrawDesc.ePass = SPRITE_PASS::ADDITIVE;
+		DrawDesc.vColor = float4_t(1.f, 1.f, 1.f, 0.35f + 0.65f * fWave);
 		Sheet.Draw(DrawDesc);
 	}
 }

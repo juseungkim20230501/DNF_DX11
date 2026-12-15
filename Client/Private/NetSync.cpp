@@ -197,6 +197,19 @@ void CNetSync::Handle_Packet(const NET_PACKET& Packet)
 		}
 		break;
 
+	case PACKET_TYPE::ROOM_MOVE:
+		if (const PKT_ROOM_MOVE* pMove = Packet.As<PKT_ROOM_MOVE>())
+		{
+			/* 지금 내가 있는 방에서 보낸 것만 (이미 옮겼거나 다른 던전이면 무시).
+			   보내는 사람은 방장이지만 받는 쪽에서 방장인지 다시 따지지 않는다: 방장이 막 바뀌는 순간 판단이 엇갈리면 나만 남겨질 수 있어서 */
+			if (pMove->Place == Get_Place())
+			{
+				m_iRoomMove = pMove->iNextRoom;
+				Add_Log("#%u: 다음 방 %u", pMove->Relay.iSenderID, pMove->iNextRoom);
+			}
+		}
+		break;
+
 	case PACKET_TYPE::HIT:
 		if (const PKT_HIT* pHit = Packet.As<PKT_HIT>())
 			On_Hit(*pHit);
@@ -442,11 +455,43 @@ bool_t CNetSync::Pop_DungeonEnter(string& strLevelFile)
 void CNetSync::Enter_Level(uint8_t iLevel, NET_INSTANCE eInstance)
 {
 	m_iLevel = iLevel;
+	m_iRoom = 0;
+	m_iRoomMove = -1;
 	m_eInstance = eInstance;
 	m_fLevelEnterTime = Now();
 	m_fLastMonsterSendTime = -1.0;
 	m_PendingHits.clear();
 	m_PendingResults.clear();
+}
+
+void CNetSync::Set_Room(uint8_t iRoom)
+{
+	/* 레벨 체류 시간(방장 정하기)은 그대로: 방을 옮겨도 같은 던전 */
+	m_iRoom = iRoom;
+	m_iRoomMove = -1;
+	m_fLastMonsterSendTime = -1.0;
+	m_PendingHits.clear();
+}
+
+void CNetSync::Send_RoomMove(uint8_t iNextRoom)
+{
+	if (!Is_Online())
+		return;
+
+	auto Packet = Make_Packet<PKT_ROOM_MOVE>(PACKET_TYPE::ROOM_MOVE);
+	Packet.Place = Get_Place();
+	Packet.iNextRoom = iNextRoom;
+	if (CGameInstance::Get().Net_Send(&Packet, sizeof(Packet)))
+		++m_iNumSent;
+}
+
+bool_t CNetSync::Pop_RoomMove(uint8_t& iNextRoom)
+{
+	if (m_iRoomMove < 0)
+		return false;
+	iNextRoom = static_cast<uint8_t>(m_iRoomMove);
+	m_iRoomMove = -1;
+	return true;
 }
 
 void CNetSync::Send_DungeonResult(const DUNGEON_RESULT& Result)
@@ -473,6 +518,7 @@ NET_PLACE CNetSync::Get_Place() const
 {
 	NET_PLACE Place;
 	Place.iLevel = m_iLevel;
+	Place.iRoom = m_iRoom;
 	switch (m_eInstance)
 	{
 	case NET_INSTANCE::SHARED:	Place.iInstance = 0; break;
