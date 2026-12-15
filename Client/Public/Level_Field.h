@@ -40,6 +40,7 @@ private:
 	/* 던전 선택 창 ("ui": "dungeon_select" 포탈을 밟으면 연다). 닫은 뒤에는 포탈 밖으로 나갔다 와야 다시 열린다 */
 	shared_ptr<class CDungeonSelect> m_pDungeonSelect = { nullptr };
 	shared_ptr<class CDamageFont> m_pDamageFont = { nullptr };	/* 맞을 때마다 숫자를 넣는다 */
+	shared_ptr<class CHitEffect> m_pHitEffect = { nullptr };	/* 맞을 때마다 피격 이펙트를 넣는다 */
 	shared_ptr<class CHud> m_pHud = { nullptr };
 	shared_ptr<class CMonsterHud> m_pMonsterHud = { nullptr };	/* 내가 때린 몬스터 HP (화면 위) */
 	shared_ptr<class CDungeonResult> m_pResult = { nullptr };	/* 던전 결과창 (몬스터가 있는 레벨만) */				/* 내 HP·퀵슬롯 (모든 필드 레벨) */

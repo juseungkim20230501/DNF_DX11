@@ -4,6 +4,7 @@
 #include "Monster.h"
 #include "DeathBurst.h"
 #include "DamageFont.h"
+#include "HitEffect.h"
 #include "BackGround.h"
 #include "DungeonSelect.h"
 #include "PartyUI.h"
@@ -194,6 +195,11 @@ HRESULT CLoader::Ready_For_Static()
 
     if (FAILED(CGameInstance::Get().Add_Prototype(iStatic, TEXT("Prototype_GameObject_DamageFont"),
         CDamageFont::Create(m_pDevice, m_pContext))))
+        return E_FAIL;
+
+    /* For. 피격 이펙트 (모든 필드 레벨 공용): 프로토타입이 hit_effects.json과 시트를 읽는다 */
+    if (FAILED(CGameInstance::Get().Add_Prototype(iStatic, TEXT("Prototype_GameObject_HitEffect"),
+        CHitEffect::Create(m_pDevice, m_pContext))))
         return E_FAIL;
 
     return S_OK;

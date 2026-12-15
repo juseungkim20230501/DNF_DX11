@@ -33,6 +33,8 @@ typedef struct tagHitDesc
 	string strFreezeEffect;			/* 빙결 이펙트 이름 X (때린 쪽 이펙트 표의 X_back 뒤판, X_front 앞판, X_break 풀릴 때) */
 	f32_t fBlackout = {};			/* 맞은 쪽을 이 시간 동안 검은 실루엣으로 그린다 (불·얼음 속성 타격) */
 	f32_t fInterval = {};			/* 투사체 다단히트: 같은 대상을 이 간격(초)마다 다시 맞힌다 (0 = 한 번) */
+	vector<string> HitFx;			/* 맞은 자리에 뜨는 피격 이펙트 (hit_effects.json 이름. 끝 번호 없이 쓰면 이름1·2·3 중 랜덤).
+									   비어 있으면 기본(작은 베기 + 작은 타격), "none"이면 없음 */
 } HIT_DESC;
 
 /* 동작 중 이펙트 하나: 클립 안 iFrame에 도달하면 이펙트(<직업>_effects.json 이름)를 그 자리에 만든다 */

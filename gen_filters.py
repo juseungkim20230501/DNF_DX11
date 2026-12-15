@@ -64,7 +64,7 @@ CLIENT_RULES = [
     (r"Player_Input", r"02. GameObjects\Player\Input"),
     (r"QuickSlot", r"02. GameObjects\Player\QuickSlot"),
     (r"ActionTable", r"02. GameObjects\Player\Action"),
-    (r"Effect(Table|Player)|DeathBurst|DamageFont", r"02. GameObjects\Effect"),
+    (r"Effect(Table|Player)|DeathBurst|DamageFont|HitEffect", r"02. GameObjects\Effect"),
     (r"Asura", r"02. GameObjects\Player\Job\Asura"),
     (r"Monster", r"02. GameObjects\Monster"),
     (r"BackGround", r"02. GameObjects\Map"),

@@ -73,6 +73,15 @@ HRESULT CActionTable::Load(const tchar_t* pFilePath)
 				Hit.strFreezeEffect = HitItem.value("freeze_effect", string());
 				Hit.fBlackout = HitItem.value("blackout", 0.f);
 				Hit.fInterval = HitItem.value("interval", 0.f);
+				if (HitItem.contains("hit_fx"))
+				{
+					if (HitItem["hit_fx"].is_string())
+						Hit.HitFx.push_back(HitItem["hit_fx"].get<string>());
+					else if (HitItem["hit_fx"].is_array())
+						for (auto& Fx : HitItem["hit_fx"])
+							if (Fx.is_string())
+								Hit.HitFx.push_back(Fx.get<string>());
+				}
 				Desc.Hits.push_back(Hit);
 			}
 		}
@@ -163,6 +172,7 @@ HRESULT CActionTable::Save() const
 				if (!Hit.strFreezeEffect.empty())	HitItem["freeze_effect"] = Hit.strFreezeEffect;
 				if (0.f != Hit.fBlackout)	HitItem["blackout"] = Hit.fBlackout;
 				if (0.f != Hit.fInterval)	HitItem["interval"] = Hit.fInterval;
+				if (!Hit.HitFx.empty())	HitItem["hit_fx"] = Hit.HitFx;
 				Hits.push_back(HitItem);
 			}
 			Item["hits"] = Hits;

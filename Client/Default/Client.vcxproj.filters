@@ -102,6 +102,9 @@
     <ClInclude Include="..\Public\DamageFont.h">
       <Filter>02. GameObjects\Effect</Filter>
     </ClInclude>
+    <ClInclude Include="..\Public\HitEffect.h">
+      <Filter>02. GameObjects\Effect</Filter>
+    </ClInclude>
     <ClInclude Include="..\Public\DeathBurst.h">
       <Filter>02. GameObjects\Effect</Filter>
     </ClInclude>
@@ -219,6 +222,9 @@
       <Filter>02. GameObjects\Map</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\DamageFont.cpp">
+      <Filter>02. GameObjects\Effect</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\HitEffect.cpp">
       <Filter>02. GameObjects\Effect</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\DeathBurst.cpp">

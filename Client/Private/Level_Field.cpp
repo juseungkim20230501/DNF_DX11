@@ -5,6 +5,7 @@
 #include "Monster.h"
 #include "DeathBurst.h"
 #include "DamageFont.h"
+#include "HitEffect.h"
 #include "BackGround.h"
 #include "Level_Loading.h"
 #include "DungeonSelect.h"
@@ -251,6 +252,14 @@ HRESULT CLevel_Field::Ready_Layer_Effect(const wstring_t& strLayerTag)
 		return E_FAIL;
 
 	m_pDamageFont = static_pointer_cast<CDamageFont>(pGameObject);
+
+	/* 피격 이펙트: 데미지 숫자와 같은 방식 */
+	CHitEffect::HITEFFECT_DESC HitDesc{};
+	if (FAILED(CGameInstance::Get().Add_GameObject_to_Layer(ETOUI(LEVEL::STATIC), TEXT("Prototype_GameObject_HitEffect"),
+		ETOUI(m_eLevel), strLayerTag, &HitDesc, &pGameObject)))
+		return E_FAIL;
+
+	m_pHitEffect = static_pointer_cast<CHitEffect>(pGameObject);
 
 	return S_OK;
 }
@@ -598,6 +607,22 @@ void CLevel_Field::Check_Hits(f32_t fTimeDelta)
 	/* 몬스터 방장: 다른 사람이 보낸 HIT도 내 판정 결과처럼 적용 (때린 사람 화면 기준 판정이므로 위치를 다시 검사하지 않음) */
 	const size_t iNumLocalEvents = Events.size();
 	Add_NetHitEvents(Events);
+
+	/* 피격 이펙트: 내 화면에서 판정한 것만 (내 공격·나를 때린 몬스터 + 원격 플레이어 공격은 모양만).
+	   다른 사람이 보낸 HIT(방장만 받음)는 같은 타격을 원격 판정으로 이미 띄웠으므로 빼서 두 번 뜨지 않게 */
+	if (m_pHitEffect)
+	{
+		static const vector<string> NO_FX;
+		for (auto* pList : { &Events, &RemoteEvents })
+		{
+			const size_t iCount = (pList == &Events) ? iNumLocalEvents : pList->size();
+			for (size_t i = 0; i < iCount; ++i)
+			{
+				const CActor::HIT_EVENT& Event = (*pList)[i];
+				m_pHitEffect->Add(Event.pTarget->Get_HurtBox(), Event.fDir, Event.pHit ? Event.pHit->HitFx : NO_FX);
+			}
+		}
+	}
 
 	for (size_t iEvent = 0; iEvent < Events.size(); ++iEvent)
 	{

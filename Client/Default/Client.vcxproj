@@ -18,6 +18,7 @@
     <ClCompile Include="..\Private\HitReaction.cpp" />
     <ClCompile Include="..\Private\BackGround.cpp" />
     <ClCompile Include="..\Private\DamageFont.cpp" />
+    <ClCompile Include="..\Private\HitEffect.cpp" />
     <ClCompile Include="..\Private\DeathBurst.cpp" />
     <ClCompile Include="..\Private\DungeonSelect.cpp" />
     <ClCompile Include="..\Private\PartyUI.cpp" />
@@ -67,6 +68,7 @@
     <ClInclude Include="..\Public\HitReaction.h" />
     <ClInclude Include="..\Public\BackGround.h" />
     <ClInclude Include="..\Public\DamageFont.h" />
+    <ClInclude Include="..\Public\HitEffect.h" />
     <ClInclude Include="..\Public\DeathBurst.h" />
     <ClInclude Include="..\Public\DungeonSelect.h" />
     <ClInclude Include="..\Public\PartyUI.h" />
