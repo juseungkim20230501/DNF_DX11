@@ -217,6 +217,11 @@ HRESULT CGameInstance::Add_Prototype(uint32_t iLevelIndex, const wstring_t& strP
 	return m_pPrototype_Manager->Add_Prototype(iLevelIndex, strPrototypeTag, move(pPrototype));
 }
 
+bool_t CGameInstance::Has_Prototype(uint32_t iLevelIndex, const wstring_t& strPrototypeTag)
+{
+	return m_pPrototype_Manager->Has_Prototype(iLevelIndex, strPrototypeTag);
+}
+
 shared_ptr<CPrototype> CGameInstance::Clone_Prototype(uint32_t iLevelIndex, const wstring_t& strPrototypeTag, void* pArg)
 {
 	return m_pPrototype_Manager->Clone_Prototype(iLevelIndex, strPrototypeTag, pArg);

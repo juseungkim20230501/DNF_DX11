@@ -160,7 +160,7 @@ private:
 	bool_t Is_InAttackRange(const CActor& Target) const;
 	bool_t Is_InAttackRange(const CActor& Target, const MONSTER_DATA::MONSTER_ATTACK& Attack) const;
 	void Face(const CActor& Target);
-	HRESULT Load_Data();
+	HRESULT Load_Data(uint32_t iLevel);		/* iLevel = 이 몬스터 리소스(시트·이펙트)가 로드된 레벨 */
 
 private:
 	HRESULT Ready_Components(uint32_t iLevel);

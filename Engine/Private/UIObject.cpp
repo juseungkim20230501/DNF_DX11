@@ -11,6 +11,7 @@ CUIObject::CUIObject(const CUIObject& Prototype)
 	, m_fSizeX { Prototype.m_fSizeX }, m_fSizeY { Prototype.m_fSizeY }
 	, m_isVisible { Prototype.m_isVisible }
 	, m_fFadeTime { Prototype.m_fFadeTime }
+	, m_pSolidCom { Prototype.m_pSolidCom }
 {
 }
 
@@ -20,6 +21,12 @@ CUIObject::~CUIObject()
 
 HRESULT CUIObject::Initialize_Prototype()
 {
+	/* 원본이 한 번 만들고 사본은 공유한다 (프레임워크 원본 → 복제 방식).
+	   모든 UI가 같은 텍스처를 쓰므로 배치 렌더러가 UI 사이에서 그리기를 끊지 않는다 */
+	m_pSolidCom = CSpriteSheet::Create_Solid(m_pDevice, m_pContext);
+	if (!m_pSolidCom)
+		return E_FAIL;
+
 	return S_OK;
 }
 
@@ -36,10 +43,8 @@ HRESULT CUIObject::Initialize(void* pArg)
 		m_fFadeTime = pDesc->fFadeTime;
 	}
 
-	/* 사본마다 하나 (4x4 텍스처라 부담 없음, 프로토타입 등록이 필요 없다) */
-	m_pSolidCom = CSpriteSheet::Create_Solid(m_pDevice, m_pContext);
 	if (!m_pSolidCom)
-		return E_FAIL;
+		return E_FAIL;		/* 자식이 Initialize_Prototype에서 __super를 안 불렀다 */
 
 	return S_OK;
 }

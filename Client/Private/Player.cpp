@@ -46,7 +46,7 @@ HRESULT CPlayer::Initialize(void* pArg)
 	}
 
 	/* 이펙트 표: Resources/Data/<직업>_effects.json (없으면 이펙트 없이 동작). 시트는 Resources/Sprites/<직업>/ 아래 */
-	Load_Effects(strJob);
+	Load_Effects(strJob, ETOUI(LEVEL::STATIC));
 
 	/* 퀵슬롯 배치는 로컬 설정. 파일이 없으면 빈 슬롯으로 시작 */
 	if (m_isLocal)

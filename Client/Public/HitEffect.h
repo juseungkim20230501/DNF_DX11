@@ -14,6 +14,11 @@ NS_BEGIN(Client)
 class CHitEffect final : public CGameObject
 {
 public:
+	/* 로더가 같은 값으로 시트 프로토타입을 등록한다 */
+	static inline const wstring_t HIT_EFFECT_DATA = TEXT("../Resources/Data/hit_effects.json");
+	static inline const wstring_t HIT_EFFECT_SPRITES = TEXT("../Resources/Sprites/common/");
+	static constexpr const char* HIT_EFFECT_OWNER = "hit";
+
 	typedef struct tagHitEffectDesc : public CGameObject::GAMEOBJECT_DESC
 	{
 	} HITEFFECT_DESC;

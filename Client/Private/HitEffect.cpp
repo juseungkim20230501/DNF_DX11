@@ -23,9 +23,10 @@ CHitEffect::~CHitEffect()
 
 HRESULT CHitEffect::Initialize_Prototype()
 {
-	/* 표·시트는 한 번만 읽어 모든 레벨의 복제본이 같이 쓴다. 파일이 없으면 이펙트 없이 동작 */
+	/* 시트는 로더가 STATIC 프로토타입으로 등록해 둔 것(Ready_SheetPrototypes "hit")을 복제한다.
+	   표는 원본이 한 번 읽고 모든 레벨의 복제본이 같이 쓴다. 파일이 없으면 이펙트 없이 동작 */
 	m_pTable = make_shared<CEffectTable>();
-	if (FAILED(m_pTable->Load(m_pDevice, m_pContext, TEXT("../Resources/Data/hit_effects.json"), TEXT("../Resources/Sprites/common/"))))
+	if (FAILED(m_pTable->Load(HIT_EFFECT_DATA, ETOUI(LEVEL::STATIC), HIT_EFFECT_OWNER)))
 		m_pTable = nullptr;
 
 	return S_OK;

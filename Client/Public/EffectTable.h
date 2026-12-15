@@ -54,12 +54,22 @@ typedef struct tagEffectDesc
 	f32_t Get_Duration() const;				/* 가장 긴 레이어 길이 (초) */
 } EFFECT_DESC;
 
-/* 직업 하나의 이펙트 표: 데이터를 읽고 시트(텍스처)를 만든다 */
+/* 이펙트 표 하나 (직업·몬스터 종류·공용 피격 이펙트): 데이터 파일 + 시트 묶음 이름(owner).
+   시트(텍스처)는 프레임워크 방식 그대로 로더 스레드가 프로토타입으로 한 번 등록하고(Ready_SheetPrototypes),
+   표를 읽을 때(Load)는 프로토타입을 복제해 쓴다 → 텍스처는 공유, 같은 캐릭터가 여러 명이어도 한 번만 읽는다.
+   게임 도중 객체가 생겨도(원격 플레이어 합류) 디스크를 읽지 않는다 */
 class CEffectTable final
 {
 public:
-	/* <이름>_effects.json. 시트는 Resources/Sprites/<이름>/ 아래 (플레이어 = 직업, 몬스터 = 몬스터 종류) */
-	HRESULT Load(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceContext> pContext, const tchar_t* pFilePath, const wstring_t& strSpriteDir);
+	/* 로더 스레드: 데이터 파일에 나온 시트를 iLevel 프로토타입으로 등록 (이미 있으면 건너뜀).
+	   strSpriteDir = 시트 폴더 (예: ../Resources/Sprites/asura/) */
+	static HRESULT Ready_SheetPrototypes(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceContext> pContext,
+		uint32_t iLevel, const string& strOwner, const wstring_t& strDataPath, const wstring_t& strSpriteDir);
+	/* 시트 프로토타입 이름: Prototype_Component_SpriteSheet_Effect_<owner>_<시트> */
+	static wstring_t Make_SheetTag(const string& strOwner, const string& strSheet);
+
+	/* 데이터를 읽고 시트는 iSheetLevel 프로토타입에서 복제한다 (Ready_SheetPrototypes를 먼저) */
+	HRESULT Load(const wstring_t& strDataPath, uint32_t iSheetLevel, const string& strOwner);
 	HRESULT Save() const;
 
 	const EFFECT_DESC* Find(const string& strName) const;

@@ -22,13 +22,55 @@ f32_t tagEffectDesc::Get_Duration() const
 	return fDuration;
 }
 
-HRESULT CEffectTable::Load(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceContext> pContext, const tchar_t* pFilePath, const wstring_t& strSpriteDir)
+/* 그림이 있는 이펙트(layers가 비어 있지 않음)의 시트 이름. 없으면 빈 문자열 (조합 전용) */
+static string Get_SheetName(const string& strName, const json_t& Item)
+{
+	auto iter = Item.find("layers");
+	if (iter == Item.end() || !iter->is_array() || iter->empty())
+		return string();
+
+	return Item.value("sheet", strName);
+}
+
+wstring_t CEffectTable::Make_SheetTag(const string& strOwner, const string& strSheet)
+{
+	return TEXT("Prototype_Component_SpriteSheet_Effect_") + To_Wide(strOwner) + TEXT("_") + To_Wide(strSheet);
+}
+
+HRESULT CEffectTable::Ready_SheetPrototypes(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceContext> pContext,
+	uint32_t iLevel, const string& strOwner, const wstring_t& strDataPath, const wstring_t& strSpriteDir)
 {
 	json_t Json;
-	if (!Json_Load(pFilePath, Json, true))
+	if (!Json_Load(strDataPath, Json))
+		return S_OK;		/* 이펙트 표가 없는 캐릭터 (고블린 등) */
+
+	CGameInstance& GameInstance = CGameInstance::Get();
+	for (auto& [strName, Item] : Json.items())
+	{
+		const string strSheet = Get_SheetName(strName, Item);
+		if (strSheet.empty())
+			continue;
+
+		const wstring_t strTag = Make_SheetTag(strOwner, strSheet);
+		if (GameInstance.Has_Prototype(iLevel, strTag))
+			continue;		/* 여러 이펙트가 같은 시트를 쓴다 */
+
+		const wstring_t strBase = strSpriteDir + To_Wide(strSheet);
+		if (FAILED(GameInstance.Add_Prototype(iLevel, strTag,
+			CSpriteSheet::Create(pDevice, pContext, (strBase + TEXT(".png")).c_str(), (strBase + TEXT(".json")).c_str()))))
+			return E_FAIL;
+	}
+
+	return S_OK;
+}
+
+HRESULT CEffectTable::Load(const wstring_t& strDataPath, uint32_t iSheetLevel, const string& strOwner)
+{
+	json_t Json;
+	if (!Json_Load(strDataPath, Json, true))
 		return E_FAIL;
 
-	m_strFilePath = pFilePath;
+	m_strFilePath = strDataPath;
 	m_Effects.clear();
 
 	for (auto& [strName, Item] : Json.items())
@@ -97,7 +139,7 @@ HRESULT CEffectTable::Load(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceCont
 			continue;
 		}
 
-		/* 같은 시트는 한 번만 만든다 */
+		/* 로더가 등록한 시트 원본을 복제 (텍스처는 원본과 공유). 같은 표 안에서 같은 시트는 복제본 하나를 같이 쓴다 */
 		for (auto& [strOther, Other] : m_Effects)
 		{
 			if (Other.strSheet == Desc.strSheet)
@@ -109,8 +151,8 @@ HRESULT CEffectTable::Load(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceCont
 
 		if (!Desc.pSheet)
 		{
-			const wstring_t strBase = strSpriteDir + To_Wide(Desc.strSheet);
-			Desc.pSheet = CSpriteSheet::Create(pDevice, pContext, (strBase + TEXT(".png")).c_str(), (strBase + TEXT(".json")).c_str());
+			Desc.pSheet = dynamic_pointer_cast<CSpriteSheet>(
+				CGameInstance::Get().Clone_Prototype(iSheetLevel, Make_SheetTag(strOwner, Desc.strSheet)));
 			if (!Desc.pSheet)
 				return E_FAIL;
 		}

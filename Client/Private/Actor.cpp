@@ -404,11 +404,9 @@ bool_t CActor::Pop_CameraShake(f32_t& fStrength, f32_t& fTime)
 	return true;
 }
 
-void CActor::Load_Effects(const string& strName)
+void CActor::Load_Effects(const string& strName, uint32_t iSheetLevel)
 {
-	const wstring_t strNameW = To_Wide(strName);
-	const wstring_t strPath = TEXT("../Resources/Data/") + strNameW + TEXT("_effects.json");
-	if (FAILED(m_EffectTable.Load(m_pDevice, m_pContext, strPath.c_str(), TEXT("../Resources/Sprites/") + strNameW + TEXT("/"))))
+	if (FAILED(m_EffectTable.Load(TEXT("../Resources/Data/") + To_Wide(strName) + TEXT("_effects.json"), iSheetLevel, strName)))
 		m_EffectTable.Get_Effects().clear();
 }
 

@@ -56,8 +56,9 @@ public: /* For. Timer_Manager */
 public: /* For. Level_Manager */
 	HRESULT Change_Level(uint32_t iCurrentLevelID, unique_ptr<class CLevel> pNewLevel);
 
-public: /* For. Prototype_Manager */
+public: /* For. Prototype_Manager (Add는 로더 스레드, Clone은 메인 스레드에서 동시에 불러도 된다) */
 	HRESULT Add_Prototype(uint32_t iLevelIndex, const wstring_t& strPrototypeTag, unique_ptr<class CPrototype> pPrototype);
+	bool_t Has_Prototype(uint32_t iLevelIndex, const wstring_t& strPrototypeTag);
 	shared_ptr<CPrototype> Clone_Prototype(uint32_t iLevelIndex, const wstring_t& strPrototypeTag, void* pArg = nullptr);
 
 public: /* For. Object_Mananger */

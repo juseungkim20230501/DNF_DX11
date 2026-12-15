@@ -243,7 +243,8 @@ protected:
 	void Clear_Action();
 
 	/* Resources/Data/<이름>_effects.json (없으면 이펙트 없이 동작) */
-	void Load_Effects(const string& strName);
+	/* 시트는 로더가 iSheetLevel에 등록한 프로토타입을 복제 (플레이어 = STATIC, 몬스터 = 나오는 레벨) */
+	void Load_Effects(const string& strName, uint32_t iSheetLevel);
 	/* 애니메이터 Update 다음에 부른다: 지금 동작의 effects 중 프레임에 도달한 것을 만든다 */
 	void Spawn_ActionEffects();
 	/* Render 끝에서 부른다. 몸 다음에 넣으므로 같은 깊이면 이펙트가 앞 (플레이어 미리보기는 덮어씀) */

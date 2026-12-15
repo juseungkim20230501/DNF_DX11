@@ -33,17 +33,16 @@ HRESULT CMonster::Initialize(void* pArg)
 	if (FAILED(Ready_Components(pDesc->iLevel)))
 		return E_FAIL;
 
-	if (FAILED(Load_Data()))
+	if (FAILED(Load_Data(pDesc->iLevel)))
 		return E_FAIL;
 
-	/* 몬스터마다 다른 난수열 (같은 시드면 모두 똑같이 움직인다) */
 	Set_MaxHP(m_tData.iHP);
 	Change_State(STATE::IDLE);
 
 	return S_OK;
 }
 
-HRESULT CMonster::Load_Data()
+HRESULT CMonster::Load_Data(uint32_t iLevel)
 {
 	const string strDir = "../Resources/Data/";
 	json_t Json;
@@ -98,7 +97,7 @@ HRESULT CMonster::Load_Data()
 	if (FAILED(m_Actions.Load(To_Wide(strActions).c_str())))
 		return E_FAIL;
 
-	Load_Effects(m_strName);
+	Load_Effects(m_strName, iLevel);
 
 	return S_OK;
 }
