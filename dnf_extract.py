@@ -207,7 +207,13 @@ def extract_img(img_bytes, out_dir):
             img = None
             if fr["w"] > 0 and fr["h"] > 0 and fr["size"] > 0:
                 if fr["comp"] == COMP_ZLIB:
-                    raw = zlib.decompress(raw)
+                    try:
+                        raw = zlib.decompress(raw)
+                    except zlib.error:  # 최신 파일은 일반 프레임도 Oodle로 압축함(앞 2바이트 8C 0C)
+                        full = fr["w"] * fr["h"] * (4 if fr["fmt"] == FMT_8888 else 2)
+                        raw = oodle_decompress(raw, full)
+                        if raw is None:
+                            return "skip (프레임 Oodle 해제 실패 - tools/dnf_codec.dll 확인)"
                 # v4 이상에서 1555 + 압축 프레임은 실제로는 팔레트 인덱스 데이터
                 if version != 2 and fr["fmt"] == FMT_1555 and fr["comp"] == COMP_ZLIB:
                     img = decode_indexed(raw, fr["w"], fr["h"], palette)

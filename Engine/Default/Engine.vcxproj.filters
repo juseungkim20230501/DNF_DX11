@@ -73,6 +73,9 @@
     <Filter Include="02. Utility\04. Component\Sprite\Animator">
       <UniqueIdentifier>{45aa36b7-c94a-40e2-af5c-3613e4725514}</UniqueIdentifier>
     </Filter>
+    <Filter Include="02. Utility\04. Component\Sprite\BitmapFont">
+      <UniqueIdentifier>{1128f33d-3d01-4f0b-8e6e-01fda900c6eb}</UniqueIdentifier>
+    </Filter>
     <Filter Include="02. Utility\04. Component\Sprite\SpriteSheet">
       <UniqueIdentifier>{8ff3230e-485d-41ff-a5e9-6b4bc16bf528}</UniqueIdentifier>
     </Filter>
@@ -192,6 +195,9 @@
     <ClInclude Include="..\Public\SpriteSheet.h">
       <Filter>02. Utility\04. Component\Sprite\SpriteSheet</Filter>
     </ClInclude>
+    <ClInclude Include="..\Public\BitmapFont.h">
+      <Filter>02. Utility\04. Component\Sprite\BitmapFont</Filter>
+    </ClInclude>
     <ClInclude Include="..\Public\Texture.h">
       <Filter>02. Utility\04. Component\Texture</Filter>
     </ClInclude>
@@ -268,6 +274,9 @@
     </ClCompile>
     <ClCompile Include="..\Private\SpriteSheet.cpp">
       <Filter>02. Utility\04. Component\Sprite\SpriteSheet</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\BitmapFont.cpp">
+      <Filter>02. Utility\04. Component\Sprite\BitmapFont</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\Texture.cpp">
       <Filter>02. Utility\04. Component\Texture</Filter>

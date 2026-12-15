@@ -77,6 +77,7 @@ typedef struct tagActionDesc
 	bool_t isSkill = { false };		/* 퀵슬롯에 올릴 수 있는 스킬인가 */
 	bool_t isAir = { false };		/* 공중 동작 (공중베기): 점프 물리·좌우 이동 유지, 착지하면 프레임과 상관없이 끝, 공중에서 클립이 끝나면 다시 점프 상태 */
 	f32_t fCooldown = {};			/* 초 */
+	int32_t iIcon = { -1 };			/* 스킬 아이콘 프레임 (ui/skillicon_<계열>, 원작 skillicon.img 번호). -1 = 없음 */
 	f32_t fMoveSpeed = {};			/* 바라보는 방향 이동 속도 px/s (뒤로는 음수) */
 	f32_t fJumpPower = {};			/* 시작할 때 z 속도 (백스텝 도약) */
 	bool_t isSuperArmor = { false };	/* 이 동작 중에는 슈퍼아머 (맞아도 끊기지 않음) */

@@ -74,6 +74,9 @@ HRESULT CMonster::Load_Data()
 	ReadPair("attack_cooldown", m_tData.fAttackCooldown);
 	m_tData.fSight = Json.value("sight", m_tData.fSight);
 	m_tData.iHP = Json.value("hp", m_tData.iHP);
+	m_tData.strDisplayName = Json.value("display_name", m_strName);
+	m_tData.iHPLines = max(1u, Json.value("hp_lines", m_tData.iHPLines));
+	m_tData.isBoss = Json.value("boss", m_tData.isBoss);
 	const string strPieces = Json.value("death_pieces", string());
 	m_tData.strDeathPieces = wstring_t(strPieces.begin(), strPieces.end());
 	m_tData.iDeathPieceCount = Json.value("death_piece_count", m_tData.iDeathPieceCount);

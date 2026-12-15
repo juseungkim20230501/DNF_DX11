@@ -40,6 +40,7 @@ HRESULT CActionTable::Load(const tchar_t* pFilePath)
 		Desc.isSkill = Item.value("skill", false);
 		Desc.isAir = Item.value("air", false);
 		Desc.fCooldown = Item.value("cooldown", 0.f);
+		Desc.iIcon = Item.value("icon", -1);
 		Desc.fMoveSpeed = Item.value("move", 0.f);
 		Desc.fJumpPower = Item.value("jump", 0.f);
 		Desc.isSuperArmor = Item.value("superarmor", false);
@@ -126,6 +127,7 @@ HRESULT CActionTable::Save() const
 		if (Desc.isSkill)				Item["skill"] = true;
 		if (Desc.isAir)					Item["air"] = true;
 		if (0.f != Desc.fCooldown)		Item["cooldown"] = Desc.fCooldown;
+		if (Desc.iIcon >= 0)			Item["icon"] = Desc.iIcon;
 		if (0.f != Desc.fMoveSpeed)		Item["move"] = Desc.fMoveSpeed;
 		if (0.f != Desc.fJumpPower)		Item["jump"] = Desc.fJumpPower;
 		if (Desc.isSuperArmor)			Item["superarmor"] = true;

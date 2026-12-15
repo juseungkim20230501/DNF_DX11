@@ -20,6 +20,10 @@
     <ClCompile Include="..\Private\DamageFont.cpp" />
     <ClCompile Include="..\Private\DeathBurst.cpp" />
     <ClCompile Include="..\Private\DungeonSelect.cpp" />
+    <ClCompile Include="..\Private\PartyUI.cpp" />
+    <ClCompile Include="..\Private\Hud.cpp" />
+    <ClCompile Include="..\Private\MonsterHud.cpp" />
+    <ClCompile Include="..\Private\DungeonResult.cpp" />
     <ClCompile Include="..\Private\FieldData.cpp" />
     <ClCompile Include="..\Private\Level_Field.cpp" />
     <ClCompile Include="..\Private\Level_Field_Debug.cpp" />
@@ -65,6 +69,10 @@
     <ClInclude Include="..\Public\DamageFont.h" />
     <ClInclude Include="..\Public\DeathBurst.h" />
     <ClInclude Include="..\Public\DungeonSelect.h" />
+    <ClInclude Include="..\Public\PartyUI.h" />
+    <ClInclude Include="..\Public\Hud.h" />
+    <ClInclude Include="..\Public\MonsterHud.h" />
+    <ClInclude Include="..\Public\DungeonResult.h" />
     <ClInclude Include="..\Public\Client_Defines.h" />
     <ClInclude Include="..\Public\Client_Enum.h" />
     <ClInclude Include="..\Public\FieldData.h" />

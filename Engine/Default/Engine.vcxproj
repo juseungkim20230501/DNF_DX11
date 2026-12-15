@@ -127,6 +127,7 @@
     <ClInclude Include="..\Public\Shader.h" />
     <ClInclude Include="..\Public\SpriteBatch.h" />
     <ClInclude Include="..\Public\SpriteSheet.h" />
+    <ClInclude Include="..\Public\BitmapFont.h" />
     <ClInclude Include="..\Public\Texture.h" />
     <ClInclude Include="..\Public\Timer.h" />
     <ClInclude Include="..\Public\Timer_Manager.h" />
@@ -154,6 +155,7 @@
     <ClCompile Include="..\Private\Shader.cpp" />
     <ClCompile Include="..\Private\SpriteBatch.cpp" />
     <ClCompile Include="..\Private\SpriteSheet.cpp" />
+    <ClCompile Include="..\Private\BitmapFont.cpp" />
     <ClCompile Include="..\Private\Texture.cpp" />
     <ClCompile Include="..\Private\Timer.cpp" />
     <ClCompile Include="..\Private\Timer_Manager.cpp" />

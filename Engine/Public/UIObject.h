@@ -2,6 +2,7 @@
 
 #include "GameObject.h"
 #include "SpriteSheet.h"
+#include "BitmapFont.h"
 
 NS_BEGIN(Engine)
 
@@ -72,8 +73,17 @@ protected:
 	void Draw_Canvas(const CSpriteSheet& Sheet, uint32_t iFrame, f32_t fX, f32_t fY, float4_t vColor = { 1.f, 1.f, 1.f, 1.f }) const;
 	/* 프레임 왼쪽 위를 (x, y)에 놓는다 (캔버스 오프셋 무시) */
 	void Draw_Frame(const CSpriteSheet& Sheet, uint32_t iFrame, f32_t fX, f32_t fY, float4_t vColor = { 1.f, 1.f, 1.f, 1.f }) const;
+	/* Draw_Frame과 같은 자리에 일부만 (vCrop = 왼, 위, 오른, 아래 비율). 게이지 */
+	void Draw_FrameCrop(const CSpriteSheet& Sheet, uint32_t iFrame, f32_t fX, f32_t fY, const float4_t& vCrop, float4_t vColor = { 1.f, 1.f, 1.f, 1.f }) const;
 	void Draw_Rect(const float4_t& vRect, float4_t vColor) const;
 	void Draw_Border(const float4_t& vRect, f32_t fThickness, float4_t vColor) const;
+	/* 프레임을 사각형 크기로 늘려 그린다 (막대·창 가운데) */
+	void Draw_Stretch(const CSpriteSheet& Sheet, uint32_t iFrame, const float4_t& vRect, float4_t vColor = { 1.f, 1.f, 1.f, 1.f }) const;
+	/* 9조각 창: iFirstFrame부터 9장 = 왼쪽 위, 위, 오른쪽 위, 왼쪽, 가운데, 오른쪽, 왼쪽 아래, 아래, 오른쪽 아래.
+	   모서리는 원래 크기, 변은 한 방향으로, 가운데는 양쪽으로 늘린다 → 어떤 크기의 창이든 테두리 두께가 같다 */
+	void Draw_NineSlice(const CSpriteSheet& Sheet, uint32_t iFirstFrame, const float4_t& vRect, float4_t vColor = { 1.f, 1.f, 1.f, 1.f }) const;
+	void Draw_Text(const CBitmapFont& Font, const string& strText, f32_t fX, f32_t fY, float4_t vColor = { 1.f, 1.f, 1.f, 1.f },
+		CBitmapFont::ALIGN eAlign = CBitmapFont::ALIGN::LEFT) const;
 
 	static float2_t Get_FrameSize(const CSpriteSheet& Sheet, uint32_t iFrame);
 	/* 캔버스 기준 프레임 영역을 (x, y)만큼 옮긴 사각형 (Draw_Canvas로 그린 자리) */

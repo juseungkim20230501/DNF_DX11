@@ -49,6 +49,9 @@ typedef struct tagMonsterSpawn
 	float3_t vPosition = {};
 } MONSTER_SPAWN;
 
+/* 네트워크에서 이 레벨을 누구와 같이 쓰나 (인스턴스 번호 규칙은 Packet.h PARTY_INSTANCE_BASE 위 설명) */
+enum class NET_INSTANCE { SHARED, PRIVATE, PARTY };
+
 typedef struct tagFieldData
 {
 	f32_t fWidth = { 1280.f };			/* 맵 폭 (카메라가 맵 밖을 보지 않게 막는다. 화면보다 좁으면 가운데) */
@@ -57,6 +60,7 @@ typedef struct tagFieldData
 	vector<string> Palette;				/* "palette" 폴더(Resources/Sprites/maps/<폴더>)의 모든 시트: 맵 편집 창에서 오브젝트로 추가할 수 있는 것 */
 	f32_t fFloor[4] = { 30.f, 420.f, 1250.f, 590.f };	/* 왼쪽, 위, 오른쪽, 아래 */
 	bool_t isSkillEnabled = { false };	/* 마을 false, 던전 true */
+	NET_INSTANCE eInstance = { NET_INSTANCE::SHARED };	/* "instance": "shared"(엘븐가드, 모두) / "private"(세리아 방, 나만) / "party"(던전, 같은 파티만) */
 	map<string, float3_t> Spawns;		/* 이전 레벨 이름 → 시작 위치 ("default" = 그 밖) */
 	vector<PORTAL_DESC> Portals;
 	vector<MONSTER_SPAWN> Monsters;

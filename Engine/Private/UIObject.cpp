@@ -165,6 +165,22 @@ void CUIObject::Draw_Frame(const CSpriteSheet& Sheet, uint32_t iFrame, f32_t fX,
 	Sheet.Draw(DrawDesc);
 }
 
+void CUIObject::Draw_FrameCrop(const CSpriteSheet& Sheet, uint32_t iFrame, f32_t fX, f32_t fY, const float4_t& vCrop, float4_t vColor) const
+{
+	const CSpriteSheet::SPRITE_FRAME* pFrame = Sheet.Get_Frame(iFrame);
+	if (!pFrame)
+		return;
+
+	CSpriteSheet::DRAW_DESC DrawDesc{};
+	DrawDesc.iFrame = iFrame;
+	DrawDesc.vFootPos = float2_t(roundf(fX), roundf(fY));
+	DrawDesc.vPivot = pFrame->vOffset;
+	DrawDesc.vColor = float4_t(vColor.x, vColor.y, vColor.z, vColor.w * m_fAlpha);
+	DrawDesc.eGroup = RENDERGROUP::UI;
+	DrawDesc.vCrop = vCrop;
+	Sheet.Draw(DrawDesc);
+}
+
 void CUIObject::Draw_Rect(const float4_t& vRect, float4_t vColor) const
 {
 	if (!m_pSolidCom)
@@ -177,6 +193,45 @@ void CUIObject::Draw_Rect(const float4_t& vRect, float4_t vColor) const
 	DrawDesc.vColor = float4_t(vColor.x, vColor.y, vColor.z, vColor.w * m_fAlpha);
 	DrawDesc.eGroup = RENDERGROUP::UI;
 	m_pSolidCom->Draw(DrawDesc);
+}
+
+void CUIObject::Draw_Stretch(const CSpriteSheet& Sheet, uint32_t iFrame, const float4_t& vRect, float4_t vColor) const
+{
+	const CSpriteSheet::SPRITE_FRAME* pFrame = Sheet.Get_Frame(iFrame);
+	if (!pFrame || pFrame->vSize.x <= 0.f || pFrame->vSize.y <= 0.f)
+		return;
+
+	CSpriteSheet::DRAW_DESC DrawDesc{};
+	DrawDesc.iFrame = iFrame;
+	DrawDesc.vFootPos = float2_t(vRect.x, vRect.y);
+	DrawDesc.vPivot = pFrame->vOffset;		/* 프레임 왼쪽 위가 기준점 → 배율을 곱해도 왼쪽 위는 (x, y) */
+	DrawDesc.vTransform = float4_t((vRect.z - vRect.x) / pFrame->vSize.x, 0.f, 0.f, (vRect.w - vRect.y) / pFrame->vSize.y);
+	DrawDesc.vColor = float4_t(vColor.x, vColor.y, vColor.z, vColor.w * m_fAlpha);
+	DrawDesc.eGroup = RENDERGROUP::UI;
+	Sheet.Draw(DrawDesc);
+}
+
+void CUIObject::Draw_NineSlice(const CSpriteSheet& Sheet, uint32_t iFirstFrame, const float4_t& vRect, float4_t vColor) const
+{
+	const float2_t vTL = Get_FrameSize(Sheet, iFirstFrame);
+	const float2_t vBR = Get_FrameSize(Sheet, iFirstFrame + 8);
+	const f32_t x[4] = { vRect.x, vRect.x + vTL.x, vRect.z - vBR.x, vRect.z };
+	const f32_t y[4] = { vRect.y, vRect.y + vTL.y, vRect.w - vBR.y, vRect.w };
+
+	for (uint32_t r = 0; r < 3; ++r)
+		for (uint32_t c = 0; c < 3; ++c)
+			if (x[c + 1] > x[c] && y[r + 1] > y[r])
+				Draw_Stretch(Sheet, iFirstFrame + r * 3 + c, float4_t(x[c], y[r], x[c + 1], y[r + 1]), vColor);
+}
+
+void CUIObject::Draw_Text(const CBitmapFont& Font, const string& strText, f32_t fX, f32_t fY, float4_t vColor, CBitmapFont::ALIGN eAlign) const
+{
+	CBitmapFont::TEXT_DESC Desc{};
+	Desc.vPos = float2_t(fX, fY);
+	Desc.vColor = float4_t(vColor.x, vColor.y, vColor.z, vColor.w * m_fAlpha);
+	Desc.eGroup = RENDERGROUP::UI;
+	Desc.eAlign = eAlign;
+	Font.Draw(strText, Desc);
 }
 
 void CUIObject::Draw_Border(const float4_t& vRect, f32_t fThickness, float4_t vColor) const

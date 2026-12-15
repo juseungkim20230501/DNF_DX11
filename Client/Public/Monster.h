@@ -25,6 +25,9 @@ public:
 	typedef struct tagMonsterData
 	{
 		int32_t iHP = { 100 };
+		string strDisplayName;						/* 화면에 보이는 이름 (HP 막대). 비면 종류 이름 */
+		uint32_t iHPLines = { 1 };					/* HP 막대 줄 수 (원작처럼 여러 줄을 색을 바꿔 가며 깎는다) */
+		bool_t isBoss = { false };					/* 보스용 큰 HP 막대 */
 		f32_t fSpeed[2] = { 100.f, 60.f };			/* 걷기 x, y 속도 px/s */
 		f32_t fSight = { 700.f };					/* 이 거리 안의 플레이어만 노린다 */
 		f32_t fThink[2] = { 0.4f, 0.9f };			/* 대기 후 다음 행동까지 [최소, 최대] 초 (랜덤) */
@@ -74,6 +77,7 @@ public:
 	f32_t Get_Cooldown() const { return m_fCooldown; }
 	f32_t Get_ThinkTime() const { return m_fThinkTime; }
 	const string& Get_Name() const { return m_strName; }
+	const MONSTER_DATA& Get_Data() const { return m_tData; }
 	const wstring_t& Get_DeathPieces() const { return m_tData.strDeathPieces; }
 	uint32_t Get_DeathPieceCount() const { return m_tData.iDeathPieceCount; }
 

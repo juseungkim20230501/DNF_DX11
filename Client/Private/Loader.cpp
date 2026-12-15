@@ -6,6 +6,10 @@
 #include "DamageFont.h"
 #include "BackGround.h"
 #include "DungeonSelect.h"
+#include "PartyUI.h"
+#include "Hud.h"
+#include "MonsterHud.h"
+#include "DungeonResult.h"
 
 #include <set>
 #include "FieldData.h"
@@ -134,7 +138,8 @@ HRESULT CLoader::Ready_For_Static()
         return E_FAIL;
 
     /* For. UI 시트 (Resources/Sprites/ui/<이름>): 던전 선택 창 공용 + dungeons.json의 지도·던전 아이콘 */
-    vector<string> UISheets = { "selectdungeon", "selectdungeon02", "ui_texts" };
+    /* + 파티·HUD (원작 인터페이스 그림: popup = 우클릭 메뉴 칸·창 테두리, popups02 = 메뉴 칸 2, commonbtn = 예/아니오 등, monster_hp, hud) */
+    vector<string> UISheets = { "selectdungeon", "selectdungeon02", "ui_texts", "popup", "popups02", "commonbtn", "monster_hp", "hud", "hpmp_vessel", "skillicon_swordman", "partyframe", "party_face", "result" };
     DUNGEON_LIST DungeonList{};
     if (FAILED(Load_DungeonList(DungeonList)))
         return E_FAIL;
@@ -157,8 +162,29 @@ HRESULT CLoader::Ready_For_Static()
             return E_FAIL;
     }
 
+    /* For. 글꼴 (이름표·알림 문구): tools/make_font.py가 구운 굴림 12px + 검은 테두리 */
+    if (FAILED(CGameInstance::Get().Add_Prototype(iStatic, TEXT("Prototype_Component_Font"),
+        CBitmapFont::Create(m_pDevice, m_pContext, TEXT("../Resources/Sprites/common/font.png"), TEXT("../Resources/Sprites/common/font.json")))))
+        return E_FAIL;
+
     if (FAILED(CGameInstance::Get().Add_Prototype(iStatic, TEXT("Prototype_GameObject_DungeonSelect"),
         CDungeonSelect::Create(m_pDevice, m_pContext))))
+        return E_FAIL;
+
+    if (FAILED(CGameInstance::Get().Add_Prototype(iStatic, TEXT("Prototype_GameObject_PartyUI"),
+        CPartyUI::Create(m_pDevice, m_pContext))))
+        return E_FAIL;
+
+    if (FAILED(CGameInstance::Get().Add_Prototype(iStatic, TEXT("Prototype_GameObject_Hud"),
+        CHud::Create(m_pDevice, m_pContext))))
+        return E_FAIL;
+
+    if (FAILED(CGameInstance::Get().Add_Prototype(iStatic, TEXT("Prototype_GameObject_MonsterHud"),
+        CMonsterHud::Create(m_pDevice, m_pContext))))
+        return E_FAIL;
+
+    if (FAILED(CGameInstance::Get().Add_Prototype(iStatic, TEXT("Prototype_GameObject_DungeonResult"),
+        CDungeonResult::Create(m_pDevice, m_pContext))))
         return E_FAIL;
 
     /* For. 데미지 숫자 (모든 필드 레벨 공용): 원작 데미지 폰트 시트 + 오브젝트 */

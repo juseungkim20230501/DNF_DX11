@@ -20,10 +20,14 @@ namespace Client
 	using Engine::PACKET_HEADER;
 	using Engine::NET_PACKET;
 
-	constexpr uint16_t PROTOCOL_VERSION = 5;		/* 2: STATE, 3: ACTION, 4: 몬스터 동기화 (STATE에 레벨 체류 시간, MONSTER_STATE, HIT), 5: STATE에 플래그(맞을 수 있음) */
+	constexpr uint16_t PROTOCOL_VERSION = 8;		/* 2: STATE, 3: ACTION, 4: 몬스터 동기화 (STATE에 레벨 체류 시간, MONSTER_STATE, HIT), 5: STATE에 플래그(맞을 수 있음), 6: 레벨 → 장소(레벨 + 인스턴스), 7: 이름·파티·던전 동시 입장, 8: STATE에 HP (파티원 HUD), DUNGEON_RESULT */
 	constexpr uint16_t DEFAULT_PORT = 7777;
-	constexpr uint32_t MAX_PARTY = 4;			/* 한 서버 최대 인원 (목표는 2명, 여유로 4) */
+	constexpr uint32_t MAX_PLAYERS = 8;			/* 한 서버 최대 인원 */
+	constexpr uint32_t MAX_PARTY = 4;			/* 파티 하나 최대 인원 (원작과 같음) */
 	constexpr uint32_t JOB_NAME_LEN = 16;
+	constexpr uint32_t PLAYER_NAME_LEN = 32;		/* UTF-8 (한글 한 글자 3바이트 → 10글자까지) */
+	constexpr uint32_t LEVEL_FILE_LEN = 24;
+	constexpr float PARTY_INVITE_TIME = 10.f;		/* 초대 유효 시간(초). 받은 쪽 창도 이 시간이 지나면 자동 거절 */
 	constexpr uint32_t CLIP_NAME_LEN = 24;
 
 	/* 이름: C_ = 클라 → 서버, S_ = 서버 → 클라 */
@@ -35,6 +39,16 @@ namespace Client
 		S_JOIN,				/* 다른 사람이 들어옴 */
 		S_LEAVE,			/* 다른 사람이 나감 */
 
+		/* 파티: 서버가 직접 처리 (상태를 서버 한 곳이 가져야 모두가 같은 답을 본다) */
+		C_PARTY_INVITE,		/* 이 사람을 초대 */
+		S_PARTY_INVITED,	/* 누가 나를 초대함 → 수락/거절 창 */
+		C_PARTY_ANSWER,		/* 초대에 대한 답 */
+		S_PARTY_RESULT,		/* 초대한 사람에게: 초대가 안 됨 (이유) */
+		S_PARTY_UPDATE,		/* 파티원 전원에게: 지금 파티 (번호 0 = 파티 없음/해산) */
+		C_PARTY_LEAVE,		/* 파티 탈퇴 */
+		C_DUNGEON_ENTER,	/* 파티장(또는 혼자) → 서버: 이 던전으로 */
+		S_DUNGEON_ENTER,	/* 서버 → 파티원 전원(보낸 사람 포함): 지금 이 던전으로 이동 */
+
 		/* ---- 여기부터 릴레이 패킷: 클라가 보내면 서버가 보낸 사람 빼고 전달 ----
 		   모양 규칙: 머리 바로 뒤에 uint16 보낸 사람 ID(RELAY_HEADER). 클라는 0으로 보내고 서버가 진짜 ID로 덮어쓴다
 		   → 다른 사람인 척 보낼 수 없다 */
@@ -42,23 +56,55 @@ namespace Client
 		ACTION,				/* 동작 시작 (평타·스킬·백스텝 등, 시작하는 순간 한 번) */
 		MONSTER_STATE,		/* 방장 → 모두: 그 레벨 몬스터 전부의 상태 (초당 20번, 길이가 몬스터 수에 따라 다름) */
 		HIT,				/* 방장이 아닌 사람 → 방장: 내가 몬스터를 때렸다 (방장만 적용) */
+		DUNGEON_RESULT,		/* 던전 클리어 순간 내 기록 (시간·준 데미지·히트·받은 데미지) → 결과창 파티원 줄 */
 		END
 	};
 
 	enum class REJECT_REASON : uint8_t { VERSION, FULL };
 
+	/* 초대가 안 된 이유 */
+	enum class PARTY_RESULT : uint8_t
+	{
+		DECLINED,		/* 상대가 거절 */
+		TIMEOUT,		/* 상대가 시간 안에 답하지 않음 */
+		NOT_FOUND,		/* 상대가 없음 (나갔거나 잘못된 번호, 자기 자신) */
+		IN_PARTY,		/* 상대가 이미 파티에 있음 */
+		FULL,			/* 내 파티 인원이 가득 참 */
+		NOT_LEADER,		/* 나는 파티원이라 초대할 수 없음 (파티장만) */
+		BUSY,			/* 나 또는 상대가 이미 다른 초대를 기다리는 중 */
+	};
+
+	/* 인스턴스 번호 규칙 (같은 레벨이라도 번호가 다르면 서로 안 보이는 "다른 방")
+	   - 엘븐가드(공용) = 0 → 모두 같은 방
+	   - 세리아 방(개인) = 내 ID → 다른 사람과 절대 같지 않음 = 나만
+	   - 던전(파티) = PARTY_INSTANCE_BASE + 파티 번호, 파티가 없으면 내 ID → 같은 파티만
+	   세션 ID와 파티 번호가 겹치지 않게 파티 쪽은 0x8000부터 */
+	constexpr uint16_t PARTY_INSTANCE_BASE = 0x8000;
+
 #pragma pack(push, 1)
-	typedef struct tagPartyMember
+	/* 장소 = (레벨, 인스턴스). 둘 다 같아야 같은 곳 */
+	typedef struct tagNetPlace
+	{
+		uint8_t		iLevel = 0xFF;		/* LEVEL 값 (0xFF = 아직 모름) */
+		uint16_t	iInstance = 0;
+
+		bool operator==(const tagNetPlace& Other) const { return iLevel == Other.iLevel && iInstance == Other.iInstance; }
+		bool operator!=(const tagNetPlace& Other) const { return !(*this == Other); }
+	} NET_PLACE;
+
+	typedef struct tagPlayerInfo
 	{
 		uint16_t	iID = 0;
 		char		szJob[JOB_NAME_LEN] = {};
-	} PARTY_MEMBER;
+		char		szName[PLAYER_NAME_LEN] = {};
+	} PLAYER_INFO;
 
 	typedef struct tagPktHello
 	{
 		PACKET_HEADER	Header;
 		uint16_t		iVersion = PROTOCOL_VERSION;
 		char			szJob[JOB_NAME_LEN] = {};
+		char			szName[PLAYER_NAME_LEN] = {};
 	} PKT_C_HELLO;
 
 	typedef struct tagPktWelcome
@@ -66,7 +112,7 @@ namespace Client
 		PACKET_HEADER	Header;
 		uint16_t		iMyID = 0;
 		uint8_t			iNumOthers = 0;
-		PARTY_MEMBER	Others[MAX_PARTY] = {};		/* 앞에서 iNumOthers개만 유효. 고정 크기라 조립·검사가 단순 */
+		PLAYER_INFO		Others[MAX_PLAYERS] = {};		/* 앞에서 iNumOthers개만 유효. 고정 크기라 조립·검사가 단순 */
 	} PKT_S_WELCOME;
 
 	typedef struct tagPktReject
@@ -78,7 +124,7 @@ namespace Client
 	typedef struct tagPktJoin
 	{
 		PACKET_HEADER	Header;
-		PARTY_MEMBER	Member;
+		PLAYER_INFO	Member;
 	} PKT_S_JOIN;
 
 	typedef struct tagPktLeave
@@ -87,6 +133,60 @@ namespace Client
 		uint16_t		iID = 0;
 	} PKT_S_LEAVE;
 
+	/* ---- 파티 ---- */
+	typedef struct tagPktPartyInvite
+	{
+		PACKET_HEADER	Header;
+		uint16_t		iTargetID = 0;
+	} PKT_C_PARTY_INVITE;
+
+	typedef struct tagPktPartyInvited
+	{
+		PACKET_HEADER	Header;
+		uint16_t		iFromID = 0;
+	} PKT_S_PARTY_INVITED;
+
+	typedef struct tagPktPartyAnswer
+	{
+		PACKET_HEADER	Header;
+		uint16_t		iFromID = 0;		/* 누구의 초대에 대한 답인가 */
+		uint8_t			isAccept = 0;
+	} PKT_C_PARTY_ANSWER;
+
+	typedef struct tagPktPartyResult
+	{
+		PACKET_HEADER	Header;
+		uint16_t		iTargetID = 0;		/* 초대했던 상대 */
+		PARTY_RESULT	eResult = PARTY_RESULT::DECLINED;
+	} PKT_S_PARTY_RESULT;
+
+	typedef struct tagPktPartyUpdate
+	{
+		PACKET_HEADER	Header;
+		uint16_t		iPartyID = 0;		/* 0 = 파티 없음 (탈퇴·해산) */
+		uint16_t		iLeaderID = 0;
+		uint8_t			iCount = 0;
+		uint16_t		Members[MAX_PARTY] = {};	/* 들어온 순서. 앞에서 iCount개만 유효 */
+	} PKT_S_PARTY_UPDATE;
+
+	typedef struct tagPktPartyLeave
+	{
+		PACKET_HEADER	Header;
+	} PKT_C_PARTY_LEAVE;
+
+	typedef struct tagPktDungeonEnter
+	{
+		PACKET_HEADER	Header;
+		char			szLevelFile[LEVEL_FILE_LEN] = {};	/* Data/levels/<파일>.json */
+	} PKT_C_DUNGEON_ENTER;
+
+	typedef struct tagPktDungeonEntered
+	{
+		PACKET_HEADER	Header;
+		uint16_t		iPartyID = 0;		/* 서버가 아는 파티 번호 (0 = 혼자) */
+		char			szLevelFile[LEVEL_FILE_LEN] = {};
+	} PKT_S_DUNGEON_ENTER;
+
 	/* 릴레이 패킷 공통 앞부분 */
 	typedef struct tagRelayHeader
 	{
@@ -94,29 +194,30 @@ namespace Client
 		uint16_t		iSenderID = 0;		/* 서버가 채움 */
 	} RELAY_HEADER;
 
-	/* 위치 상태 (52바이트 × 초당 20번 ≈ 1KB/초)
+	/* 위치 상태 (63바이트 × 초당 20번 ≈ 1.3KB/초)
 	   받는 쪽은 이 값들을 시각과 함께 쌓아 두고 0.1초 늦게, 두 값 사이를 채워(보간) 그린다 */
 	typedef struct tagPktState
 	{
 		RELAY_HEADER	Relay;
 		uint32_t		iTimeMs = 0;		/* 보낸 쪽 시계(ms). 받는 쪽이 스냅숏 사이 간격을 정확히 알기 위해 (받은 시각은 프레임 단위로 뭉쳐서 부정확) */
-		uint8_t			iLevel = 0;			/* 어느 레벨에 있나 (LEVEL 값). 다른 레벨이면 안 그린다 */
+		NET_PLACE		Place;				/* 어느 장소에 있나. 다른 장소면 안 그린다 */
 		int8_t			iDir = 1;			/* 1 오른쪽, -1 왼쪽 */
 		uint8_t			iFlags = 0;			/* STATE_FLAG_* */
 		float			fX = 0.f, fY = 0.f, fZ = 0.f;	/* x 좌우, y 깊이, z 높이 */
 		float			fClipTime = 0.f;	/* 클립 시작부터 흐른 시간 → 받는 쪽이 같은 프레임으로 맞춤 */
 		uint32_t		iLevelTimeMs = 0;	/* 이 레벨에 들어온 지 지난 시간(ms) → 가장 오래 있던 사람이 몬스터 방장 */
+		uint16_t		iHP = 0, iMaxHP = 0;	/* 파티원 HUD (장소가 달라도 표시) */
 		char			szClip[CLIP_NAME_LEN] = {};
 	} PKT_STATE;
 
-	/* 동작 시작 이벤트 (36바이트, 동작을 시작할 때만)
+	/* 동작 시작 이벤트 (38바이트, 동작을 시작할 때만)
 	   받는 쪽은 위치와 같은 0.1초 지연 시점에 원격 캐릭터에 그 동작을 건다
 	   → 동작 데이터의 이펙트·투사체·버프·슈퍼아머 외곽선이 그대로 나온다 (판정·데미지는 안 함) */
 	typedef struct tagPktAction
 	{
 		RELAY_HEADER	Relay;
 		uint32_t		iTimeMs = 0;		/* 보낸 쪽 시계(ms). STATE와 같은 시계 */
-		uint8_t			iLevel = 0;
+		NET_PLACE		Place;
 		uint8_t			iFlags = 0;			/* ACTION_FLAG_* */
 		char			szAction[CLIP_NAME_LEN] = {};	/* 동작 이름 (actions.json 키) */
 	} PKT_ACTION;
@@ -145,15 +246,15 @@ namespace Client
 	{
 		RELAY_HEADER	Relay;
 		uint32_t		iTimeMs = 0;
-		uint8_t			iLevel = 0;
+		NET_PLACE		Place;
 		uint8_t			iCount = 0;			/* 살아 있는(아직 안 사라진) 몬스터 수. 목록에 없는 번호 = 사라짐 */
 	} PKT_MONSTER_STATE;
 
-	/* 몬스터 때림 (36바이트). 판정은 때린 사람 화면 기준 → 방장은 위치를 다시 검사하지 않고 그대로 적용한다 */
+	/* 몬스터 때림 (38바이트). 판정은 때린 사람 화면 기준 → 방장은 위치를 다시 검사하지 않고 그대로 적용한다 */
 	typedef struct tagPktHit
 	{
 		RELAY_HEADER	Relay;
-		uint8_t			iLevel = 0;
+		NET_PLACE		Place;
 		uint8_t			iMonsterID = 0;
 		uint8_t			iHit = 0;			/* 동작 안 hit 번호 */
 		uint8_t			iFlags = 0;			/* HIT_FLAG_* */
@@ -161,6 +262,17 @@ namespace Client
 		uint8_t			iPad = 0;
 		char			szAction[CLIP_NAME_LEN] = {};	/* 동작 또는 투사체 이름 → 방장이 때린 사람의 동작 표에서 hit 데이터를 찾는다 */
 	} PKT_HIT;
+
+	/* 던전 결과 (23바이트, 클리어 순간 한 번). 각자 자기 기록만 보낸다 → 결과창은 받은 것을 모아 파티원 줄을 만든다 */
+	typedef struct tagPktDungeonResult
+	{
+		RELAY_HEADER	Relay;
+		NET_PLACE		Place;
+		uint32_t		iTimeMs = 0;		/* 들어와서 클리어까지 */
+		uint32_t		iDamage = 0;		/* 내가 몬스터에게 준 데미지 합 */
+		uint16_t		iHits = 0;			/* 맞힌 횟수 */
+		uint32_t		iTaken = 0;			/* 내가 받은 데미지 합 */
+	} PKT_DUNGEON_RESULT;
 #pragma pack(pop)
 
 	constexpr uint8_t HIT_FLAG_PROJECTILE = 0x01;
@@ -194,10 +306,12 @@ namespace Client
 
 	static_assert(sizeof(PACKET_HEADER) == 4, "packet header must be 4 bytes");
 	static_assert(sizeof(RELAY_HEADER) == 6, "relay header must be 6 bytes");
-	static_assert(sizeof(PKT_STATE) == 57, "state packet size changed: check PROTOCOL_VERSION");
-	static_assert(sizeof(PKT_ACTION) == 36, "action packet size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(NET_PLACE) == 3, "place size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(PKT_STATE) == 63, "state packet size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(PKT_ACTION) == 38, "action packet size changed: check PROTOCOL_VERSION");
 	static_assert(sizeof(NET_MONSTER) == 64, "monster entry size changed: check PROTOCOL_VERSION");
-	static_assert(sizeof(PKT_MONSTER_STATE) == 12, "monster state header size changed: check PROTOCOL_VERSION");
-	static_assert(sizeof(PKT_HIT) == 36, "hit packet size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(PKT_MONSTER_STATE) == 14, "monster state header size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(PKT_HIT) == 38, "hit packet size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(PKT_DUNGEON_RESULT) == 23, "dungeon result packet size changed: check PROTOCOL_VERSION");
 	static_assert(sizeof(PKT_MONSTER_STATE) + MAX_NET_MONSTERS * sizeof(NET_MONSTER) <= Engine::MAX_PACKET_SIZE, "monster state packet too big");
 }

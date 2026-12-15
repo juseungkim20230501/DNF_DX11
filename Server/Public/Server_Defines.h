@@ -16,6 +16,7 @@
 #include <thread>
 #include <atomic>
 #include <chrono>
+#include <optional>
 
 #include "MessageQueue.h"
 #include "PacketAssembler.h"
@@ -27,6 +28,7 @@ namespace Server
 	using Engine::CPacketAssembler;
 	using Engine::NET_PACKET;
 	using Engine::PACKET_HEADER;
+	using Client::PARTY_RESULT;
 
 	class CSession;
 

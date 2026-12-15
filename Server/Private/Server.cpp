@@ -58,7 +58,7 @@ namespace Server
 		m_LogicThread = std::thread(&CServer::Logic_Loop, this);
 		m_AcceptThread = std::thread(&CServer::Accept_Loop, this);
 
-		Log("서버 시작: %s:%u, 프로토콜 버전 %u, 최대 %u명", strBindIP.c_str(), iPort, PROTOCOL_VERSION, MAX_PARTY);
+		Log("서버 시작: %s:%u, 프로토콜 버전 %u, 최대 %u명", strBindIP.c_str(), iPort, PROTOCOL_VERSION, MAX_PLAYERS);
 		return true;
 	}
 
@@ -102,6 +102,7 @@ namespace Server
 		STATS Stats;
 		Stats.iNumSessions = m_iNumSessions;
 		Stats.iNumPlayers = m_iNumPlayers;
+		Stats.iNumParties = m_iNumParties;
 		Stats.iPacketsIn = m_iPacketsIn;
 		Stats.iPacketsOut = m_iPacketsOut;
 		return Stats;
@@ -156,6 +157,8 @@ namespace Server
 
 			for (auto& Event : Events)
 				Handle_Event(Event);
+
+			Update_Invites();		/* 이벤트가 없어도 0.1초마다 돈다 → 초대 만료를 0.1초 단위로 확인 */
 		}
 	}
 
@@ -190,13 +193,17 @@ namespace Server
 
 		if (pSession->Is_Joined())
 		{
+			/* 파티·초대에서 먼저 뺀다 (남은 파티원이 UPDATE를 받은 뒤 LEAVE) */
+			Cancel_Invites(pSession->Get_ID());
+			Leave_Party(pSession->Get_ID());
+
 			auto Leave = Make_Packet<PKT_S_LEAVE>(PACKET_TYPE::S_LEAVE);
 			Leave.iID = pSession->Get_ID();
 			Send_To_Others(pSession, &Leave, sizeof(Leave));
 		}
 
 		m_iNumPlayers = Count_Players();
-		Log("나감   #%u (%s)  인원 %u명", pSession->Get_ID(), pSession->Get_Job().c_str(), m_iNumPlayers.load());
+		Log("나감   #%u %s  인원 %u명", pSession->Get_ID(), pSession->Get_Name().c_str(), m_iNumPlayers.load());
 	}
 
 	void CServer::On_Packet(const std::shared_ptr<CSession>& pSession, const NET_PACKET& Packet)
@@ -213,9 +220,19 @@ namespace Server
 		if (!pSession->Is_Joined())
 			return;
 
+		switch (eType)
+		{
+		case PACKET_TYPE::C_PARTY_INVITE:	On_PartyInvite(pSession, Packet); return;
+		case PACKET_TYPE::C_PARTY_ANSWER:	On_PartyAnswer(pSession, Packet); return;
+		case PACKET_TYPE::C_PARTY_LEAVE:	Leave_Party(pSession->Get_ID()); return;
+		case PACKET_TYPE::C_DUNGEON_ENTER:	On_DungeonEnter(pSession, Packet); return;
+		default: break;
+		}
+
 		/* 서버가 직접 처리하지 않는 패킷은 다른 사람에게 전달(릴레이). 서버는 내용을 해석하지 않으므로 패킷이 늘어도 서버 코드는 거의 안 바뀐다.
-		   단, 머리 뒤 보낸 사람 ID 칸은 서버가 아는 진짜 ID로 덮어쓴다 (클라가 다른 사람인 척 보내도 소용없게) */
-		if (Packet.Bytes.size() < sizeof(RELAY_HEADER))
+		   - 릴레이는 STATE(100)부터만. 그 아래는 서버만 보내는 종류(S_JOIN, S_DUNGEON_ENTER 등)라서 클라가 보낸 것을 전달하면 위조가 된다
+		   - 머리 뒤 보낸 사람 ID 칸은 서버가 아는 진짜 ID로 덮어쓴다 (클라가 다른 사람인 척 보내도 소용없게) */
+		if (Packet.iType < static_cast<uint16_t>(PACKET_TYPE::STATE) || Packet.Bytes.size() < sizeof(RELAY_HEADER))
 			return;
 
 		std::vector<char> Bytes = Packet.Bytes;
@@ -240,7 +257,7 @@ namespace Server
 			Log("거절   #%u 버전 다름 (클라 %u, 서버 %u)", pSession->Get_ID(), pHello->iVersion, PROTOCOL_VERSION);
 			return;
 		}
-		if (Count_Players() >= MAX_PARTY)
+		if (Count_Players() >= MAX_PLAYERS)
 		{
 			Reject.eReason = REJECT_REASON::FULL;
 			Send_To(pSession, &Reject, sizeof(Reject));
@@ -249,17 +266,21 @@ namespace Server
 		}
 
 		const std::string strJob = Read_Name(pHello->szJob, sizeof(pHello->szJob));
+		std::string strName = Read_Name(pHello->szName, sizeof(pHello->szName));
+		if (strName.empty())
+			strName = "#" + std::to_string(pSession->Get_ID());
 
 		/* 1) 새 사람에게: 네 ID + 이미 있는 사람들 */
 		auto Welcome = Make_Packet<PKT_S_WELCOME>(PACKET_TYPE::S_WELCOME);
 		Welcome.iMyID = pSession->Get_ID();
 		for (auto& pOther : m_Sessions)
 		{
-			if (!pOther->Is_Joined() || Welcome.iNumOthers >= MAX_PARTY)
+			if (!pOther->Is_Joined() || Welcome.iNumOthers >= MAX_PLAYERS)
 				continue;
-			PARTY_MEMBER& Member = Welcome.Others[Welcome.iNumOthers++];
+			PLAYER_INFO& Member = Welcome.Others[Welcome.iNumOthers++];
 			Member.iID = pOther->Get_ID();
 			Copy_Name(Member.szJob, sizeof(Member.szJob), pOther->Get_Job().c_str());
+			Copy_Name(Member.szName, sizeof(Member.szName), pOther->Get_Name().c_str());
 		}
 		Send_To(pSession, &Welcome, sizeof(Welcome));
 
@@ -267,13 +288,249 @@ namespace Server
 		auto Join = Make_Packet<PKT_S_JOIN>(PACKET_TYPE::S_JOIN);
 		Join.Member.iID = pSession->Get_ID();
 		Copy_Name(Join.Member.szJob, sizeof(Join.Member.szJob), strJob.c_str());
+		Copy_Name(Join.Member.szName, sizeof(Join.Member.szName), strName.c_str());
 		Send_To_Others(pSession, &Join, sizeof(Join));
 
 		/* 순서 주의: 참가 표시를 WELCOME·JOIN을 다 보낸 뒤에 한다 → 위의 "다른 사람" 목록에 자기 자신이 섞이지 않음.
 		   로직 스레드 하나에서 차례로 처리하므로 그 사이에 다른 사람의 HELLO가 끼어들 수 없다 */
-		pSession->Set_Joined(strJob);
+		pSession->Set_Joined(strJob, strName);
 		m_iNumPlayers = Count_Players();
-		Log("참가   #%u %s  인원 %u명", pSession->Get_ID(), strJob.c_str(), m_iNumPlayers.load());
+		Log("참가   #%u %s %s  인원 %u명", pSession->Get_ID(), strName.c_str(), strJob.c_str(), m_iNumPlayers.load());
+	}
+
+	/* ---------- 파티 ---------- */
+	std::optional<PARTY_RESULT> CServer::Check_Invite(uint16_t iFromID, uint16_t iToID)
+	{
+		const auto pTarget = Find_Session(iToID);
+		if (iFromID == iToID || !pTarget || !pTarget->Is_Joined())
+			return PARTY_RESULT::NOT_FOUND;
+
+		const PARTY* pMyParty = Find_Party(iFromID);
+		if (pMyParty && pMyParty->iLeaderID != iFromID)
+			return PARTY_RESULT::NOT_LEADER;
+		if (Find_Party(iToID))
+			return PARTY_RESULT::IN_PARTY;
+		if (pMyParty && pMyParty->Members.size() >= MAX_PARTY)
+			return PARTY_RESULT::FULL;
+
+		return std::nullopt;		/* 초대 가능 */
+	}
+
+	void CServer::On_PartyInvite(const std::shared_ptr<CSession>& pSession, const NET_PACKET& Packet)
+	{
+		const PKT_C_PARTY_INVITE* pInvite = Packet.As<PKT_C_PARTY_INVITE>();
+		if (!pInvite)
+			return;
+
+		const uint16_t iFromID = pSession->Get_ID(), iToID = pInvite->iTargetID;
+		std::optional<PARTY_RESULT> eResult = Check_Invite(iFromID, iToID);
+
+		/* 한 번에 하나: 내가 보낸 초대가 대기 중이거나, 상대가 다른 초대를 받고 있으면 안 됨 */
+		const bool isBusy = std::any_of(m_Invites.begin(), m_Invites.end(), [&](const INVITE& Invite)
+			{ return Invite.iFromID == iFromID || Invite.iToID == iToID || Invite.iToID == iFromID; });
+		if (!eResult && isBusy)
+			eResult = PARTY_RESULT::BUSY;
+
+		if (eResult)
+		{
+			Send_PartyResult(iFromID, iToID, *eResult);
+			Log("초대   #%u → #%u 안 됨 (%u)", iFromID, iToID, static_cast<uint32_t>(*eResult));
+			return;
+		}
+
+		/* 서버 만료는 클라 창보다 1초 늦게 (클라가 10초에 자동 거절을 보내면 그게 먼저 도착하게) */
+		INVITE Invite;
+		Invite.iFromID = iFromID;
+		Invite.iToID = iToID;
+		Invite.Expire = std::chrono::steady_clock::now() + std::chrono::milliseconds(m_iInviteTimeoutMs.load());
+		m_Invites.push_back(Invite);
+
+		auto Invited = Make_Packet<PKT_S_PARTY_INVITED>(PACKET_TYPE::S_PARTY_INVITED);
+		Invited.iFromID = iFromID;
+		Send_To(Find_Session(iToID), &Invited, sizeof(Invited));
+		Log("초대   #%u → #%u", iFromID, iToID);
+	}
+
+	void CServer::On_PartyAnswer(const std::shared_ptr<CSession>& pSession, const NET_PACKET& Packet)
+	{
+		const PKT_C_PARTY_ANSWER* pAnswer = Packet.As<PKT_C_PARTY_ANSWER>();
+		if (!pAnswer)
+			return;
+
+		const uint16_t iToID = pSession->Get_ID(), iFromID = pAnswer->iFromID;
+		auto iter = std::find_if(m_Invites.begin(), m_Invites.end(), [&](const INVITE& Invite)
+			{ return Invite.iFromID == iFromID && Invite.iToID == iToID; });
+		if (iter == m_Invites.end())
+			return;		/* 이미 만료됐거나 초대한 사람이 나감 → 무시 */
+		m_Invites.erase(iter);
+
+		if (!pAnswer->isAccept)
+		{
+			Send_PartyResult(iFromID, iToID, PARTY_RESULT::DECLINED);
+			Log("거절   #%u → #%u", iToID, iFromID);
+			return;
+		}
+
+		/* 초대한 뒤 상황이 바뀌었을 수 있으므로 다시 검사 (예: 받은 사람이 그새 다른 사람과 파티를 만듦) */
+		if (const std::optional<PARTY_RESULT> eResult = Check_Invite(iFromID, iToID))
+		{
+			Send_PartyResult(iFromID, iToID, *eResult);
+			return;
+		}
+
+		/* 초대한 사람이 파티가 없었으면 지금 만든다 (초대한 사람 = 파티장) */
+		PARTY* pParty = Find_Party(iFromID);
+		if (!pParty)
+		{
+			PARTY NewParty;
+			NewParty.iID = m_iNextPartyID++;
+			if (m_iNextPartyID >= Client::PARTY_INSTANCE_BASE)	/* 인스턴스 번호 범위(0x8000 + 번호)를 넘지 않게 */
+				m_iNextPartyID = 1;
+			NewParty.iLeaderID = iFromID;
+			NewParty.Members.push_back(iFromID);
+			m_Parties.push_back(NewParty);
+			pParty = &m_Parties.back();
+			m_iNumParties = static_cast<uint32_t>(m_Parties.size());
+		}
+		pParty->Members.push_back(iToID);
+		Send_PartyUpdate(*pParty);
+		Log("파티   %u번: #%u 들어옴 (%zu명, 파티장 #%u)", pParty->iID, iToID, pParty->Members.size(), pParty->iLeaderID);
+	}
+
+	void CServer::On_DungeonEnter(const std::shared_ptr<CSession>& pSession, const NET_PACKET& Packet)
+	{
+		const PKT_C_DUNGEON_ENTER* pEnter = Packet.As<PKT_C_DUNGEON_ENTER>();
+		if (!pEnter)
+			return;
+
+		/* 파티장 또는 혼자만. 파티원이 보낸 것은 무시 (클라도 파티원에게는 입구가 반응하지 않게 막지만, 서버가 한 번 더 막는다) */
+		const PARTY* pParty = Find_Party(pSession->Get_ID());
+		if (pParty && pParty->iLeaderID != pSession->Get_ID())
+			return;
+
+		auto Enter = Make_Packet<PKT_S_DUNGEON_ENTER>(PACKET_TYPE::S_DUNGEON_ENTER);
+		Enter.iPartyID = pParty ? pParty->iID : 0;
+		Copy_Name(Enter.szLevelFile, sizeof(Enter.szLevelFile), Read_Name(pEnter->szLevelFile, sizeof(pEnter->szLevelFile)).c_str());
+
+		if (!pParty)
+		{
+			Send_To(pSession, &Enter, sizeof(Enter));
+			return;
+		}
+		for (uint16_t iID : pParty->Members)
+			if (auto pMember = Find_Session(iID))
+				Send_To(pMember, &Enter, sizeof(Enter));
+		Log("던전   %u번 파티 → %s (%zu명)", pParty->iID, Enter.szLevelFile, pParty->Members.size());
+	}
+
+	void CServer::Leave_Party(uint16_t iID)
+	{
+		auto iter = std::find_if(m_Parties.begin(), m_Parties.end(), [iID](const PARTY& Party)
+			{ return std::find(Party.Members.begin(), Party.Members.end(), iID) != Party.Members.end(); });
+		if (iter == m_Parties.end())
+			return;
+
+		PARTY& Party = *iter;
+		Party.Members.erase(std::remove(Party.Members.begin(), Party.Members.end(), iID), Party.Members.end());
+		Send_NoParty(iID);
+
+		if (Party.Members.size() <= 1)
+		{
+			/* 혼자 남으면 해산 */
+			for (uint16_t iRest : Party.Members)
+				Send_NoParty(iRest);
+			Log("파티   %u번 해산 (#%u 나감)", Party.iID, iID);
+			m_Parties.erase(iter);
+			m_iNumParties = static_cast<uint32_t>(m_Parties.size());
+			return;
+		}
+
+		/* 파티장이 나가면 가장 먼저 들어온 사람이 파티장 */
+		if (Party.iLeaderID == iID)
+			Party.iLeaderID = Party.Members.front();
+		Send_PartyUpdate(Party);
+		Log("파티   %u번: #%u 나감 (%zu명, 파티장 #%u)", Party.iID, iID, Party.Members.size(), Party.iLeaderID);
+	}
+
+	void CServer::Cancel_Invites(uint16_t iID)
+	{
+		for (auto iter = m_Invites.begin(); iter != m_Invites.end();)
+		{
+			if (iter->iToID == iID)
+			{
+				Send_PartyResult(iter->iFromID, iID, PARTY_RESULT::NOT_FOUND);	/* 초대받은 사람이 나감 */
+				iter = m_Invites.erase(iter);
+			}
+			else if (iter->iFromID == iID)
+				iter = m_Invites.erase(iter);		/* 받은 사람의 창은 시간이 지나면 닫힘, 답은 무시됨 */
+			else
+				++iter;
+		}
+	}
+
+	void CServer::Update_Invites()
+	{
+		const auto Now = std::chrono::steady_clock::now();
+		for (auto iter = m_Invites.begin(); iter != m_Invites.end();)
+		{
+			if (Now < iter->Expire)
+			{
+				++iter;
+				continue;
+			}
+			Send_PartyResult(iter->iFromID, iter->iToID, PARTY_RESULT::TIMEOUT);
+			iter = m_Invites.erase(iter);
+		}
+	}
+
+	CServer::PARTY* CServer::Find_Party(uint16_t iMemberID)
+	{
+		for (auto& Party : m_Parties)
+			if (std::find(Party.Members.begin(), Party.Members.end(), iMemberID) != Party.Members.end())
+				return &Party;
+		return nullptr;
+	}
+
+	std::shared_ptr<CSession> CServer::Find_Session(uint16_t iID) const
+	{
+		for (auto& pSession : m_Sessions)
+			if (pSession->Get_ID() == iID)
+				return pSession;
+		return nullptr;
+	}
+
+	void CServer::Send_PartyUpdate(const PARTY& Party)
+	{
+		auto Update = Make_Packet<PKT_S_PARTY_UPDATE>(PACKET_TYPE::S_PARTY_UPDATE);
+		Update.iPartyID = Party.iID;
+		Update.iLeaderID = Party.iLeaderID;
+		for (uint16_t iID : Party.Members)
+			if (Update.iCount < MAX_PARTY)
+				Update.Members[Update.iCount++] = iID;
+
+		for (uint16_t iID : Party.Members)
+			if (auto pMember = Find_Session(iID))
+				Send_To(pMember, &Update, sizeof(Update));
+	}
+
+	void CServer::Send_NoParty(uint16_t iID)
+	{
+		auto pSession = Find_Session(iID);
+		if (!pSession)
+			return;		/* 끊긴 사람 (On_Disconnected에서 이미 목록에서 빠짐) */
+		auto Update = Make_Packet<PKT_S_PARTY_UPDATE>(PACKET_TYPE::S_PARTY_UPDATE);
+		Send_To(pSession, &Update, sizeof(Update));
+	}
+
+	void CServer::Send_PartyResult(uint16_t iToID, uint16_t iTargetID, PARTY_RESULT eResult)
+	{
+		auto pSession = Find_Session(iToID);
+		if (!pSession)
+			return;
+		auto Result = Make_Packet<PKT_S_PARTY_RESULT>(PACKET_TYPE::S_PARTY_RESULT);
+		Result.iTargetID = iTargetID;
+		Result.eResult = eResult;
+		Send_To(pSession, &Result, sizeof(Result));
 	}
 
 	void CServer::Send_To(const std::shared_ptr<CSession>& pSession, const void* pPacket, uint32_t iSize)

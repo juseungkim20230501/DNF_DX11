@@ -28,6 +28,7 @@ public:
 		f32_t fSortY = {};
 		SPRITE_PASS ePass = { SPRITE_PASS::NORMAL };
 		f32_t fExpand = {};				/* 사각형을 사방으로 몇 px 넓혀 그릴지 (외곽선이 그려질 자리). UV도 같은 비율로 넓힌다 */
+		float4_t vCrop = { 0.f, 0.f, 1.f, 1.f };	/* 프레임에서 그릴 부분 (왼, 위, 오른, 아래 비율 0~1). 게이지: 아래에서부터 채우기 등 */
 	} DRAW_DESC;
 
 private:

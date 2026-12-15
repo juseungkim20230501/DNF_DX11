@@ -1005,24 +1005,4 @@ void CLevel_Field::Render_MapEditOverlay()
 	}
 }
 
-void CLevel_Field::Render_ClearText()
-{
-	if (!m_isCleared)
-		return;
-
-	/* 임시 표시 (결과 화면 UI는 나중에 스프라이트로) */
-	ImDrawList* pDrawList = ImGui::GetForegroundDrawList();
-	const ImVec2 vSize = ImGui::GetIO().DisplaySize;
-	const char* pText = "DUNGEON CLEAR";
-	const f32_t fFontSize = 48.f;
-	const ImVec2 vTextSize = ImGui::GetFont()->CalcTextSizeA(fFontSize, FLT_MAX, 0.f, pText);
-	const ImVec2 vPos((vSize.x - vTextSize.x) * 0.5f, vSize.y * 0.3f);
-	pDrawList->AddText(ImGui::GetFont(), fFontSize, ImVec2(vPos.x + 3.f, vPos.y + 3.f), IM_COL32(0, 0, 0, 200), pText);
-	pDrawList->AddText(ImGui::GetFont(), fFontSize, vPos, IM_COL32(255, 220, 90, 255), pText);
-
-	char szSub[64] = {};
-	sprintf_s(szSub, "return in %.1f", max(m_fClearTimer, 0.f));
-	pDrawList->AddText(ImVec2(vSize.x * 0.5f - 40.f, vPos.y + 60.f), IM_COL32(255, 255, 255, 220), szSub);
-}
-
 #endif // USE_IMGUI

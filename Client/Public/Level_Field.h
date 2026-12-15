@@ -40,10 +40,17 @@ private:
 	/* 던전 선택 창 ("ui": "dungeon_select" 포탈을 밟으면 연다). 닫은 뒤에는 포탈 밖으로 나갔다 와야 다시 열린다 */
 	shared_ptr<class CDungeonSelect> m_pDungeonSelect = { nullptr };
 	shared_ptr<class CDamageFont> m_pDamageFont = { nullptr };	/* 맞을 때마다 숫자를 넣는다 */
+	shared_ptr<class CHud> m_pHud = { nullptr };
+	shared_ptr<class CMonsterHud> m_pMonsterHud = { nullptr };	/* 내가 때린 몬스터 HP (화면 위) */
+	shared_ptr<class CDungeonResult> m_pResult = { nullptr };	/* 던전 결과창 (몬스터가 있는 레벨만) */				/* 내 HP·퀵슬롯 (모든 필드 레벨) */
+	shared_ptr<class CPartyUI> m_pPartyUI = { nullptr };		/* 이름표·초대 메뉴·초대 창·파티 알림 (모든 필드 레벨) */
 	bool_t m_isPortalUILocked = { false };
 	bool_t m_isCleared = { false };
 	f32_t m_fClearTimer = {};				/* 클리어 후 돌아가기까지 남은 시간 */
-	static constexpr f32_t CLEAR_RETURN_TIME = { 3.f };
+	/* 결과창 기록 (내 것만. 파티원 것은 각자 보낸 DUNGEON_RESULT로) */
+	f32_t m_fPlayTime = {};
+	uint32_t m_iDealtDamage = {}, m_iDealtHits = {}, m_iTakenDamage = {};
+	static constexpr f32_t CLEAR_RETURN_TIME = { 10.f };	/* 결과창을 보여 주는 최대 시간 (Enter로 먼저 닫을 수 있음) */
 
 	f32_t m_fTimeDelta = {};
 	/* 같은 방의 플레이어들. [m_iLocalPlayer]만 키보드를 읽는다. 나머지는 원격(네트워크로 받은 위치를 그대로 보여 줌) */
@@ -70,6 +77,7 @@ private:
 	HRESULT Ready_Layer_UI(const wstring_t& strLayerTag);
 	HRESULT Ready_Layer_Effect(const wstring_t& strLayerTag);
 	void Update_DungeonSelect();
+	void Update_PartyUI();				/* 파티 UI에 클릭할 캐릭터·이름표 알려 주기 */
 	HRESULT Ready_Layer_Monster(const wstring_t& strLayerTag);
 	HRESULT Ready_Layer_Player(const wstring_t& strLayerTag);
 	shared_ptr<class CPlayer> Add_Player(bool_t isLocal, uint32_t iPlayerID, const float3_t& vPosition, f32_t fDir);
@@ -88,6 +96,7 @@ private:
 	void Check_Hits(f32_t fTimeDelta);
 	void Remove_DeadMonsters();
 	void Check_Portals();
+	void Check_DungeonEnter();			/* 서버가 보낸 던전 입장(파티장이 들어감) → 같이 이동 */
 	void Check_Clear(f32_t fTimeDelta);
 	void Update_Camera();
 
@@ -97,7 +106,6 @@ private:
 	void Render_Panel_Animation();
 	void Render_Panel_QuickSlot();
 	void Render_Boxes();
-	void Render_ClearText();
 	void Render_Panel_Map();
 	void Render_MapObjectEditor();
 	void Update_ObjectDrag();

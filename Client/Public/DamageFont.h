@@ -2,6 +2,7 @@
 
 #include "Client_Defines.h"
 #include "GameObject.h"
+#include <random>
 
 NS_BEGIN(Engine)
 class CSpriteSheet;
@@ -31,8 +32,8 @@ private:
 		int32_t iValue;
 		STYLE eStyle;
 		f32_t fTime;
-		const void* pTarget;			/* 쌓기 판단용 (비교만 하고 역참조하지 않는다) */
-		f32_t fBaseHeight;				/* 쌓여서 처음부터 올라가 있는 높이 */
+		const void* pTarget;			/* 같은 대상인지 비교용 (역참조하지 않는다) */
+		f32_t fBaseHeight;				/* 처음부터 올라가 있는 높이 (랜덤) */
 	} DAMAGE_TEXT;
 
 	typedef struct tagSettings
@@ -41,11 +42,11 @@ private:
 		f32_t fSpacing = { -3.f };		/* 자릿수 사이 간격 (기울어진 글자라 조금 겹친다) */
 		f32_t fLife = { 0.9f };
 		f32_t fFade = { 0.3f };			/* 마지막 이만큼 동안 투명해진다 */
-		f32_t fRise = { 45.f };			/* 사는 동안 떠오르는 높이 (일정한 속도 → 쌓인 숫자끼리 간격이 유지된다) */
+		f32_t fRise = { 45.f };			/* 사는 동안 떠오르는 높이 */
 		f32_t fPopScale = { 1.8f };		/* 처음 크기 배율 */
 		f32_t fPopTime = { 0.08f };		/* 처음 크기 → 1배까지 걸리는 시간 */
-		f32_t fStackStep = { 20.f };	/* 쌓을 때 한 칸 높이 */
-		f32_t fStackTime = { 0.35f };	/* 같은 대상의 이전 숫자가 이보다 최근이면 위로 쌓는다 */
+		f32_t fJitterX = { 25.f };		/* 뜨는 자리를 좌우로 ± 이만큼 랜덤 (한 자리에만 겹쳐 뜨지 않게) */
+		f32_t fJitterZ = { 20.f };		/* 위로 0 ~ 이만큼 랜덤 */
 	} SETTINGS;
 
 private:
@@ -68,6 +69,7 @@ public:
 private:
 	shared_ptr<CSpriteSheet> m_pFontCom = { nullptr };
 	SETTINGS m_tSettings;
+	mt19937 m_Random{ random_device{}() };
 	vector<DAMAGE_TEXT> m_Texts;
 
 private:

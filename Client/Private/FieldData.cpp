@@ -137,6 +137,8 @@ HRESULT Client::Load_FieldData(LEVEL eLevel, FIELD_DATA& Out)
 			Out.fFloor[i] = Json["floor"][i];
 	}
 	Out.isSkillEnabled = Json.value("skills", false);
+	const string strInstance = Json.value("instance", string("shared"));
+	Out.eInstance = ("private" == strInstance) ? NET_INSTANCE::PRIVATE : ("party" == strInstance) ? NET_INSTANCE::PARTY : NET_INSTANCE::SHARED;
 
 	if (Json.contains("objects"))
 	{

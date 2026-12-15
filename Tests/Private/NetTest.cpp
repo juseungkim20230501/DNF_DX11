@@ -215,12 +215,40 @@ struct TEST_CLIENT
 		while (pNet->Get_State() == CNetClient::STATE::CONNECTING && Ms(t) < 3000) this_thread::sleep_for(chrono::milliseconds(1));
 		return pNet->Is_Connected();
 	}
-	void Hello(const char* job, uint16_t version = PROTOCOL_VERSION)
+	void Hello(const char* job, uint16_t version = PROTOCOL_VERSION, const char* name = "")
 	{
 		auto p = Client::Make_Packet<PKT_C_HELLO>(PACKET_TYPE::C_HELLO);
 		p.iVersion = version;
 		Copy_Name(p.szJob, sizeof(p.szJob), job);
+		Copy_Name(p.szName, sizeof(p.szName), name);
 		pNet->Send(&p, sizeof(p));
+	}
+	/* 접속 + HELLO + WELCOME까지. 내 ID를 돌려줌 (실패 0) */
+	uint16_t Join(uint16_t port, const char* name)
+	{
+		if (!Connect(port)) return 0;
+		Hello("asura", PROTOCOL_VERSION, name);
+		NET_PACKET p;
+		return (Wait(PACKET_TYPE::S_WELCOME, p) && p.As<PKT_S_WELCOME>()) ? p.As<PKT_S_WELCOME>()->iMyID : 0;
+	}
+	void Invite(uint16_t target) { auto p = Client::Make_Packet<PKT_C_PARTY_INVITE>(PACKET_TYPE::C_PARTY_INVITE); p.iTargetID = target; pNet->Send(&p, sizeof(p)); }
+	void Answer(uint16_t from, bool accept) { auto p = Client::Make_Packet<PKT_C_PARTY_ANSWER>(PACKET_TYPE::C_PARTY_ANSWER); p.iFromID = from; p.isAccept = accept; pNet->Send(&p, sizeof(p)); }
+	void Leave() { auto p = Client::Make_Packet<PKT_C_PARTY_LEAVE>(PACKET_TYPE::C_PARTY_LEAVE); pNet->Send(&p, sizeof(p)); }
+	void Enter(const char* file) { auto p = Client::Make_Packet<PKT_C_DUNGEON_ENTER>(PACKET_TYPE::C_DUNGEON_ENTER); Copy_Name(p.szLevelFile, sizeof(p.szLevelFile), file); pNet->Send(&p, sizeof(p)); }
+	/* 결과 기다리기: 그 종류가 와서 조건을 만족하면 true */
+	bool Result(uint16_t target, PARTY_RESULT r, int ms = 2000)
+	{
+		NET_PACKET p;
+		return Wait(PACKET_TYPE::S_PARTY_RESULT, p, ms) && p.As<PKT_S_PARTY_RESULT>() && p.As<PKT_S_PARTY_RESULT>()->iTargetID == target && p.As<PKT_S_PARTY_RESULT>()->eResult == r;
+	}
+	/* 파티 UPDATE 기다리기 → (번호, 파티장, 파티원) */
+	bool Update(uint16_t& party, uint16_t& leader, vector<uint16_t>& members, int ms = 2000)
+	{
+		NET_PACKET p;
+		if (!Wait(PACKET_TYPE::S_PARTY_UPDATE, p, ms) || !p.As<PKT_S_PARTY_UPDATE>()) return false;
+		auto* u = p.As<PKT_S_PARTY_UPDATE>();
+		party = u->iPartyID; leader = u->iLeaderID; members.assign(u->Members, u->Members + min<uint32_t>(u->iCount, MAX_PARTY));
+		return true;
 	}
 	/* 그 종류가 올 때까지 기다렸다가 꺼냄. 시간 안에 안 오면 false */
 	bool Wait(PACKET_TYPE type, NET_PACKET& out, int timeoutMs = 2000)
@@ -297,15 +325,19 @@ static void Test_Server()
 		CHECK(A.Nothing(50) && B.Nothing(50), "거절된 사람의 JOIN은 아무도 안 받음");
 	}
 
-	{	/* 인원 초과: A, B + 2명 = 4명(최대) → 다섯 번째 거절 */
-		TEST_CLIENT C, D, E;
-		C.Connect(port); C.Hello("c"); C.Wait(PACKET_TYPE::S_WELCOME, p);
-		D.Connect(port); D.Hello("d"); D.Wait(PACKET_TYPE::S_WELCOME, p);
+	{	/* 인원 초과: A, B + 나머지로 최대 인원을 채우면 그다음은 거절 */
+		vector<unique_ptr<TEST_CLIENT>> Extra;
+		for (uint32_t i = 2; i < MAX_PLAYERS; ++i)
+		{
+			Extra.push_back(make_unique<TEST_CLIENT>());
+			Extra.back()->Connect(port); Extra.back()->Hello("x"); Extra.back()->Wait(PACKET_TYPE::S_WELCOME, p);
+		}
+		TEST_CLIENT E;
 		E.Connect(port); E.Hello("e");
 		ok = E.Wait(PACKET_TYPE::S_REJECT, p) && p.As<PKT_S_REJECT>();
-		CHECK(ok && p.As<PKT_S_REJECT>()->eReason == REJECT_REASON::FULL, "최대 4명 → 다섯 번째는 REJECT(FULL)");
-	}	/* C, D, E 소멸 = 연결 끊김 */
-	this_thread::sleep_for(chrono::milliseconds(200));
+		CHECK(ok && p.As<PKT_S_REJECT>()->eReason == REJECT_REASON::FULL, "최대 인원(MAX_PLAYERS)을 넘으면 REJECT(FULL)");
+	}	/* 소멸 = 연결 끊김 */
+	this_thread::sleep_for(chrono::milliseconds(300));
 	A.pNet->Pop_Packets(A.Inbox); A.Inbox.clear();
 	B.pNet->Pop_Packets(B.Inbox); B.Inbox.clear();
 	CHECK(pServer->Get_Stats().iNumPlayers == 2 && pServer->Get_Stats().iNumSessions == 2, "C·D·E가 나간 뒤 서버 인원 2명, 연결 2개");
@@ -329,6 +361,128 @@ static void Test_Server()
 	pServer.reset();
 }
 
+/* ---------- [5] 파티 ---------- */
+static void Test_Party()
+{
+	printf("[5] 파티 (CServer, 127.0.0.1:7791)\n");
+	const uint16_t port = 7791;
+	Server::g_isLogEnabled = false;
+	auto pServer = Server::CServer::Create(port);
+	CHECK(pServer != nullptr, "서버 시작");
+	if (!pServer) return;
+	pServer->Set_InviteTimeout(300);
+
+	TEST_CLIENT A, B, C, D, E;
+	const uint16_t a = A.Join(port, "가나다"), b = B.Join(port, "B"), c = C.Join(port, "C"), d = D.Join(port, "D"), e = E.Join(port, "E");
+	CHECK(a && b && c && d && e, "5명 참가");
+	{
+		NET_PACKET p;
+		/* 이름 없이 들어오는 F: F의 WELCOME 목록에서 A 이름, A가 받은 JOIN에서 F 이름 확인 */
+		TEST_CLIENT F;
+		F.Connect(port); F.Hello("asura", PROTOCOL_VERSION, "");
+		bool ok = F.Wait(PACKET_TYPE::S_WELCOME, p) && p.As<PKT_S_WELCOME>();
+		auto* w = ok ? p.As<PKT_S_WELCOME>() : nullptr;
+		CHECK(w && Read_Name(w->Others[0].szName, PLAYER_NAME_LEN) == "가나다", "WELCOME에 먼저 온 사람 이름 (UTF-8 한글)");
+		const uint16_t f = w ? w->iMyID : 0;		/* p를 아래에서 다시 쓰므로 먼저 꺼내 둔다 (w는 p 안을 가리킴) */
+		ok = A.Wait(PACKET_TYPE::S_JOIN, p) && p.As<PKT_S_JOIN>();
+		while (ok && p.As<PKT_S_JOIN>()->Member.iID != f) ok = A.Wait(PACKET_TYPE::S_JOIN, p);
+		CHECK(ok && Read_Name(p.As<PKT_S_JOIN>()->Member.szName, PLAYER_NAME_LEN) == "#" + to_string(f), "이름을 안 보내면 서버가 #번호로 채움");
+	}
+	this_thread::sleep_for(chrono::milliseconds(150));
+	for (TEST_CLIENT* t : { &A, &B, &C, &D, &E }) { t->pNet->Pop_Packets(t->Inbox); t->Inbox.clear(); }
+
+	uint16_t party = 0, leader = 0; vector<uint16_t> members;
+	NET_PACKET p;
+
+	A.Invite(a);	CHECK(A.Result(a, PARTY_RESULT::NOT_FOUND), "자기 자신 초대 → NOT_FOUND");
+	A.Invite(999);	CHECK(A.Result(999, PARTY_RESULT::NOT_FOUND), "없는 번호 초대 → NOT_FOUND");
+
+	A.Invite(b);
+	bool ok = B.Wait(PACKET_TYPE::S_PARTY_INVITED, p) && p.As<PKT_S_PARTY_INVITED>() && p.As<PKT_S_PARTY_INVITED>()->iFromID == a;
+	CHECK(ok, "A → B 초대: B가 INVITED(A) 받음");
+	A.Invite(c);	CHECK(A.Result(c, PARTY_RESULT::BUSY), "대기 중인 초대가 있으면 다른 초대 → BUSY");
+	D.Invite(b);	CHECK(D.Result(b, PARTY_RESULT::BUSY), "B가 이미 초대받는 중이면 다른 사람의 초대 → BUSY");
+	B.Answer(a, false);
+	CHECK(A.Result(b, PARTY_RESULT::DECLINED), "B 거절 → A가 DECLINED");
+	this_thread::sleep_for(chrono::milliseconds(50));
+	CHECK(pServer->Get_Stats().iNumParties == 0, "거절하면 파티 안 생김");
+
+	A.Invite(b); B.Wait(PACKET_TYPE::S_PARTY_INVITED, p); B.Answer(a, true);
+	ok = A.Update(party, leader, members) && party != 0 && leader == a && members == vector<uint16_t>{ a, b };
+	CHECK(ok, "B 수락 → A가 UPDATE(파티장 A, [A, B])");
+	const uint16_t partyAB = party;
+	ok = B.Update(party, leader, members) && party == partyAB && leader == a && members.size() == 2;
+	CHECK(ok, "B도 같은 UPDATE");
+	CHECK(C.Nothing(100), "파티 밖 C는 아무것도 안 받음");
+
+	B.Invite(c);	CHECK(B.Result(c, PARTY_RESULT::NOT_LEADER), "파티원 B가 초대 → NOT_LEADER");
+	C.Invite(a);	CHECK(C.Result(a, PARTY_RESULT::IN_PARTY), "이미 파티에 있는 A를 초대 → IN_PARTY");
+
+	/* 시간 초과: 만료를 0.3초로 줄여 둠 */
+	C.Invite(d); D.Wait(PACKET_TYPE::S_PARTY_INVITED, p);
+	CHECK(C.Result(d, PARTY_RESULT::TIMEOUT, 1500), "답이 없으면 TIMEOUT");
+	D.Answer(c, true);
+	CHECK(C.Nothing(150) && D.Nothing(0), "만료된 초대에 늦게 수락해도 무시");
+
+	/* 4명까지 */
+	for (auto* t : { &C, &D })
+	{
+		A.Invite(t == &C ? c : d); t->Wait(PACKET_TYPE::S_PARTY_INVITED, p); t->Answer(a, true);
+		A.Update(party, leader, members);
+	}
+	CHECK(members.size() == MAX_PARTY && party == partyAB, "C·D 수락 → 4명");
+	A.Invite(e);	CHECK(A.Result(e, PARTY_RESULT::FULL), "4명이면 → FULL");
+	this_thread::sleep_for(chrono::milliseconds(100));
+	for (TEST_CLIENT* t : { &A, &B, &C, &D, &E }) { t->pNet->Pop_Packets(t->Inbox); t->Inbox.clear(); }
+
+	/* 던전 입장 */
+	B.Enter("dungeon");
+	CHECK(A.Nothing(150) && B.Nothing(0), "파티원 B가 입장 요청 → 무시");
+	A.Enter("dungeon");
+	int got = 0;
+	for (TEST_CLIENT* t : { &A, &B, &C, &D })
+		if (t->Wait(PACKET_TYPE::S_DUNGEON_ENTER, p) && p.As<PKT_S_DUNGEON_ENTER>() && p.As<PKT_S_DUNGEON_ENTER>()->iPartyID == partyAB
+			&& Read_Name(p.As<PKT_S_DUNGEON_ENTER>()->szLevelFile, LEVEL_FILE_LEN) == "dungeon")
+			++got;
+	CHECK(got == 4 && E.Nothing(100), "파티장 A가 입장 → 4명 모두(A 포함) DUNGEON_ENTER(파티 번호, 던전), E는 안 받음");
+	E.Enter("dungeon");
+	ok = E.Wait(PACKET_TYPE::S_DUNGEON_ENTER, p) && p.As<PKT_S_DUNGEON_ENTER>()->iPartyID == 0;
+	CHECK(ok && A.Nothing(100), "혼자인 E가 입장 → E만 (파티 번호 0)");
+
+	/* 위조: 클라가 서버 전용 종류(S_DUNGEON_ENTER)를 보내도 전달되지 않음 */
+	{
+		auto fake = Client::Make_Packet<PKT_S_DUNGEON_ENTER>(PACKET_TYPE::S_DUNGEON_ENTER);
+		E.pNet->Send(&fake, sizeof(fake));
+		CHECK(A.Nothing(150) && B.Nothing(0), "클라가 보낸 S_ 패킷은 릴레이 안 됨 (위조 방지)");
+	}
+
+	/* 파티장 탈퇴 → 다음 사람이 파티장 */
+	A.Leave();
+	ok = A.Update(party, leader, members) && party == 0;
+	CHECK(ok, "A 탈퇴 → A는 UPDATE(파티 없음)");
+	ok = B.Update(party, leader, members) && party == partyAB && leader == b && members == vector<uint16_t>{ b, c, d };
+	CHECK(ok, "남은 사람: 파티장 B (가장 먼저 들어온 사람), [B, C, D]");
+	C.Update(party, leader, members); D.Update(party, leader, members);
+
+	/* 끊김 → 파티에서 빠짐, 혼자 남으면 해산 */
+	D.pNet->Disconnect();
+	ok = B.Update(party, leader, members) && members == vector<uint16_t>{ b, c };
+	CHECK(ok, "D 끊김 → [B, C]");
+	C.Update(party, leader, members);
+	C.pNet->Disconnect();
+	ok = B.Update(party, leader, members) && party == 0;
+	CHECK(ok, "C 끊김 → B 혼자 → 해산(UPDATE 파티 없음)");
+	this_thread::sleep_for(chrono::milliseconds(50));
+	CHECK(pServer->Get_Stats().iNumParties == 0, "서버 파티 0개");
+
+	/* 대기 중 초대를 받은 사람이 끊김 → 초대한 사람에게 NOT_FOUND */
+	A.Invite(e); E.Wait(PACKET_TYPE::S_PARTY_INVITED, p);
+	E.pNet->Disconnect();
+	CHECK(A.Result(e, PARTY_RESULT::NOT_FOUND), "초대받은 사람이 나가면 NOT_FOUND");
+
+	pServer->Stop();
+}
+
 int main()
 {
 	SetConsoleOutputCP(CP_UTF8); setvbuf(stdout, nullptr, _IONBF, 0);
@@ -336,6 +490,7 @@ int main()
 	Test_Queue();
 	Test_Client();
 	Test_Server();
+	Test_Party();
 	printf(g_Fail ? "\n실패 %d개\n" : "\n전부 통과\n", g_Fail);
 	return g_Fail;
 }

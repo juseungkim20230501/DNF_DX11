@@ -63,8 +63,11 @@ HRESULT CDamageFont::Load_Settings(const tchar_t* pFilePath)
 	m_tSettings.fRise = Json.value("rise", m_tSettings.fRise);
 	m_tSettings.fPopScale = Json.value("pop_scale", m_tSettings.fPopScale);
 	m_tSettings.fPopTime = Json.value("pop_time", m_tSettings.fPopTime);
-	m_tSettings.fStackStep = Json.value("stack_step", m_tSettings.fStackStep);
-	m_tSettings.fStackTime = Json.value("stack_time", m_tSettings.fStackTime);
+	if (Json.contains("jitter") && Json["jitter"].is_array() && Json["jitter"].size() >= 2)
+	{
+		m_tSettings.fJitterX = max(0.f, Json["jitter"][0].get<f32_t>());
+		m_tSettings.fJitterZ = max(0.f, Json["jitter"][1].get<f32_t>());
+	}
 
 	return S_OK;
 }
@@ -74,16 +77,14 @@ void CDamageFont::Add(const float3_t& vHeadPos, int32_t iValue, STYLE eStyle, co
 	if (iValue <= 0 || eStyle >= STYLE::END)
 		return;
 
-	/* 같은 대상의 최근 숫자가 아직 떠 있으면 그중 지금 가장 높은 것보다 한 칸 위에서 시작 (다단히트·콤보가 겹쳐 읽히지 않게).
-	   모두 같은 속도로 떠오르므로 간격이 끝까지 유지된다 */
-	f32_t fBaseHeight = {};
-	for (auto& Text : m_Texts)
-	{
-		if (Text.pTarget == pTarget && Text.fTime < m_tSettings.fStackTime)
-			fBaseHeight = max(fBaseHeight, Get_Height(Text) + m_tSettings.fStackStep);
-	}
+	/* 숫자마다 따로 뜬다 (겹쳐도 됨). 같은 자리에만 뜨지 않게 좌우·위로 조금씩 랜덤 */
+	uniform_real_distribution<f32_t> RandX(-m_tSettings.fJitterX, m_tSettings.fJitterX);
+	uniform_real_distribution<f32_t> RandZ(0.f, m_tSettings.fJitterZ);
+	float3_t vPos = vHeadPos;
+	vPos.x += roundf(RandX(m_Random));
+	const f32_t fBaseHeight = roundf(RandZ(m_Random));
 
-	m_Texts.push_back({ vHeadPos, iValue, eStyle, 0.f, pTarget, fBaseHeight });
+	m_Texts.push_back({ vPos, iValue, eStyle, 0.f, pTarget, fBaseHeight });
 }
 
 void CDamageFont::Update(f32_t fTimeDelta)

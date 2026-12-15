@@ -106,10 +106,13 @@ void CSpriteSheet::Draw(const DRAW_DESC& DrawDesc) const
 
 	/* 발밑 기준 로컬 사각형: 프레임 좌상단 = 오프셋 - 기준점. fExpand만큼 사방으로 넓힌다 (외곽선) */
 	const f32_t fExpand = DrawDesc.fExpand;
-	f32_t fLeft = pFrame->vOffset.x - DrawDesc.vPivot.x - fExpand;
-	f32_t fRight = fLeft + pFrame->vSize.x + fExpand * 2.f;
-	const f32_t fTop = pFrame->vOffset.y - DrawDesc.vPivot.y - fExpand;
-	const f32_t fBottom = fTop + pFrame->vSize.y + fExpand * 2.f;
+	const float4_t& C = DrawDesc.vCrop;
+	if (C.z <= C.x || C.w <= C.y)
+		return;
+	f32_t fLeft = pFrame->vOffset.x - DrawDesc.vPivot.x - fExpand + pFrame->vSize.x * C.x;
+	f32_t fRight = fLeft + pFrame->vSize.x * (C.z - C.x) + fExpand * 2.f;
+	const f32_t fTop = pFrame->vOffset.y - DrawDesc.vPivot.y - fExpand + pFrame->vSize.y * C.y;
+	const f32_t fBottom = fTop + pFrame->vSize.y * (C.w - C.y) + fExpand * 2.f;
 
 	/* 왼쪽을 볼 때는 기준점(x = 0)을 축으로 뒤집고 UV도 좌우 반전 */
 	const bool_t isFlipX = DrawDesc.fDir < 0.f;
@@ -131,11 +134,13 @@ void CSpriteSheet::Draw(const DRAW_DESC& DrawDesc) const
 		SpriteDesc.vPoints[i].y = DrawDesc.vFootPos.y + vLocal[i].x * M.z + vLocal[i].y * M.w;
 	}
 	/* 넓힌 만큼 UV도 넓힌다 (1px = UV 크기 / 픽셀 크기). 셰이더는 원래 범위(vUVRect) 밖을 투명으로 본다 */
+	/* 잘라 그리면(vCrop) 원래 범위도 같이 줄인다 */
+	const float2_t vUVStart = float2_t(pFrame->vUVOffset.x + pFrame->vUVScale.x * C.x, pFrame->vUVOffset.y + pFrame->vUVScale.y * C.y);
+	const float2_t vUVSize = float2_t(pFrame->vUVScale.x * (C.z - C.x), pFrame->vUVScale.y * (C.w - C.y));
 	const float2_t vUVPerPixel = float2_t(pFrame->vUVScale.x / pFrame->vSize.x, pFrame->vUVScale.y / pFrame->vSize.y);
-	SpriteDesc.vUVOffset = float2_t(pFrame->vUVOffset.x - fExpand * vUVPerPixel.x, pFrame->vUVOffset.y - fExpand * vUVPerPixel.y);
-	SpriteDesc.vUVScale = float2_t(pFrame->vUVScale.x + fExpand * 2.f * vUVPerPixel.x, pFrame->vUVScale.y + fExpand * 2.f * vUVPerPixel.y);
-	SpriteDesc.vUVRect = float4_t(pFrame->vUVOffset.x, pFrame->vUVOffset.y,
-		pFrame->vUVOffset.x + pFrame->vUVScale.x, pFrame->vUVOffset.y + pFrame->vUVScale.y);
+	SpriteDesc.vUVOffset = float2_t(vUVStart.x - fExpand * vUVPerPixel.x, vUVStart.y - fExpand * vUVPerPixel.y);
+	SpriteDesc.vUVScale = float2_t(vUVSize.x + fExpand * 2.f * vUVPerPixel.x, vUVSize.y + fExpand * 2.f * vUVPerPixel.y);
+	SpriteDesc.vUVRect = float4_t(vUVStart.x, vUVStart.y, vUVStart.x + vUVSize.x, vUVStart.y + vUVSize.y);
 	SpriteDesc.vColor = DrawDesc.vColor;
 	SpriteDesc.isFlipX = isFlipX;
 	SpriteDesc.eGroup = DrawDesc.eGroup;

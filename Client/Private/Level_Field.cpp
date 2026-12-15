@@ -8,6 +8,10 @@
 #include "BackGround.h"
 #include "Level_Loading.h"
 #include "DungeonSelect.h"
+#include "PartyUI.h"
+#include "Hud.h"
+#include "MonsterHud.h"
+#include "DungeonResult.h"
 #include "NetSync.h"
 
 #include <sstream>
@@ -39,7 +43,7 @@ HRESULT CLevel_Field::Initialize(LEVEL eLevel, LEVEL ePrevLevel)
 	g_fFloorRight = m_Data.fFloor[2];
 	g_fFloorBottom = m_Data.fFloor[3];
 	m_isSkillEnabled = m_Data.isSkillEnabled;
-	CNetSync::Get().Enter_Level(static_cast<uint8_t>(m_eLevel));		/* 몬스터 방장을 정하는 "이 레벨에 있던 시간"의 시작점 */
+	CNetSync::Get().Enter_Level(static_cast<uint8_t>(m_eLevel), m_Data.eInstance);		/* 몬스터 방장을 정하는 "이 레벨에 있던 시간"의 시작점 */
 
 	if (FAILED(Ready_Camera()))
 		return E_FAIL;
@@ -74,6 +78,8 @@ HRESULT CLevel_Field::Initialize(LEVEL eLevel, LEVEL ePrevLevel)
 void CLevel_Field::Update(f32_t fTimeDelta)
 {
 	m_fTimeDelta = fTimeDelta;
+	if (!m_isCleared)
+		m_fPlayTime += fTimeDelta;
 
 	__super::Update(fTimeDelta);
 
@@ -84,8 +90,10 @@ void CLevel_Field::Update(f32_t fTimeDelta)
 	Check_Hits(fTimeDelta);
 	Check_Clear(fTimeDelta);
 	Update_DungeonSelect();
+	Check_DungeonEnter();
 	Check_Portals();
 	Update_Camera();
+	Update_PartyUI();
 	Send_LocalState();			/* 이번 프레임 결과(위치·클립)를 보낸다 (초당 20번으로 제한) */
 	Send_MonsterState();		/* 몬스터 방장이면 몬스터 상태도 */
 
@@ -116,7 +124,7 @@ HRESULT CLevel_Field::Render()
 		s_fWindow = 0.f;
 	}
 	s_fShown = max(s_fShown, s_fMaxDelta);
-	string strTitle = string("DNF - ") + Get_LevelName(m_eLevel) + " dtmax" + to_string(static_cast<int32_t>(s_fShown * 1000.f)) + "ms";
+	string strTitle = string("DNF - ") + Get_LevelName(m_eLevel) + ":" + to_string(CNetSync::Get().Get_Place().iInstance) + " dtmax" + to_string(static_cast<int32_t>(s_fShown * 1000.f)) + "ms";
 	if (m_iLocalPlayer < m_Players.size())
 	{
 		const float3_t vPos = m_Players[m_iLocalPlayer]->Get_Position();
@@ -125,6 +133,8 @@ HRESULT CLevel_Field::Render()
 	}
 	if (CNetSync::Get().Is_Online())
 		strTitle += " net #" + to_string(CNetSync::Get().Get_MyID()) + " +" + to_string(CNetSync::Get().Get_Members().size());
+	if (CNetSync::Get().Is_InParty())
+		strTitle += " party" + to_string(CNetSync::Get().Get_PartyID()) + " lead#" + to_string(CNetSync::Get().Get_PartyLeaderID()) + " n" + to_string(CNetSync::Get().Get_PartyMembers().size());
 	if (m_iLocalPlayer < m_Players.size())
 		strTitle += " me:" + m_Players[m_iLocalPlayer]->Get_Animator()->Get_ClipName() + "#" + to_string(m_Players[m_iLocalPlayer]->Get_Animator()->Get_Frame())
 			+ (m_Players[m_iLocalPlayer]->Is_HitStopped() ? " STOP" : "");
@@ -153,7 +163,6 @@ HRESULT CLevel_Field::Render()
 	Render_Panel_QuickSlot();
 	Render_Panel_Map();
 	Render_Boxes();
-	Render_ClearText();
 #endif
 
 	return S_OK;
@@ -189,13 +198,38 @@ HRESULT CLevel_Field::Ready_Layer_BackGround(const wstring_t& strLayerTag)
 
 HRESULT CLevel_Field::Ready_Layer_UI(const wstring_t& strLayerTag)
 {
+	/* 내 HUD → 파티 UI 순서 (나중에 넣은 것이 위에 그려짐: 초대 창이 HUD를 덮는다) */
+	shared_ptr<CGameObject> pGameObject = { nullptr };
+	if (FAILED(CGameInstance::Get().Add_GameObject_to_Layer(ETOUI(LEVEL::STATIC), TEXT("Prototype_GameObject_Hud"),
+		ETOUI(m_eLevel), strLayerTag, nullptr, &pGameObject)))
+		return E_FAIL;
+	m_pHud = static_pointer_cast<CHud>(pGameObject);
+
+	if (FAILED(CGameInstance::Get().Add_GameObject_to_Layer(ETOUI(LEVEL::STATIC), TEXT("Prototype_GameObject_MonsterHud"),
+		ETOUI(m_eLevel), strLayerTag, nullptr, &pGameObject)))
+		return E_FAIL;
+	m_pMonsterHud = static_pointer_cast<CMonsterHud>(pGameObject);
+
+	if (!m_Data.Monsters.empty())
+	{
+		if (FAILED(CGameInstance::Get().Add_GameObject_to_Layer(ETOUI(LEVEL::STATIC), TEXT("Prototype_GameObject_DungeonResult"),
+			ETOUI(m_eLevel), strLayerTag, nullptr, &pGameObject)))
+			return E_FAIL;
+		m_pResult = static_pointer_cast<CDungeonResult>(pGameObject);
+	}
+
+	/* 파티 UI: 모든 필드 레벨 (초대·알림은 어디서든 받는다) */
+	if (FAILED(CGameInstance::Get().Add_GameObject_to_Layer(ETOUI(LEVEL::STATIC), TEXT("Prototype_GameObject_PartyUI"),
+		ETOUI(m_eLevel), strLayerTag, nullptr, &pGameObject)))
+		return E_FAIL;
+	m_pPartyUI = static_pointer_cast<CPartyUI>(pGameObject);
+
 	/* 던전 선택 창을 여는 포탈이 있는 레벨만 */
 	const bool_t isNeeded = any_of(m_Data.Portals.begin(), m_Data.Portals.end(),
 		[](const PORTAL_DESC& Portal) { return "dungeon_select" == Portal.strUI; });
 	if (!isNeeded)
 		return S_OK;
 
-	shared_ptr<CGameObject> pGameObject = { nullptr };
 	if (FAILED(CGameInstance::Get().Add_GameObject_to_Layer(ETOUI(LEVEL::STATIC), TEXT("Prototype_GameObject_DungeonSelect"),
 		ETOUI(m_eLevel), strLayerTag, nullptr, &pGameObject)))
 		return E_FAIL;
@@ -285,9 +319,8 @@ shared_ptr<CPlayer> CLevel_Field::Add_Player(bool_t isLocal, uint32_t iPlayerID,
 void CLevel_Field::Sync_RemotePlayers()
 {
 	CNetSync& Net = CNetSync::Get();
-	const uint8_t iMyLevel = static_cast<uint8_t>(m_eLevel);
 
-	/* 1) 나갔거나 다른 레벨로 간 사람의 캐릭터를 지운다 (Set_Dead → 레이어가 다음 Update 뒤에 뺀다) */
+	/* 1) 나갔거나 다른 장소(레벨·인스턴스)로 간 사람의 캐릭터를 지운다 (Set_Dead → 레이어가 다음 Update 뒤에 뺀다) */
 	for (size_t i = m_Players.size(); i-- > 0;)
 	{
 		const shared_ptr<CPlayer> pPlayer = m_Players[i];
@@ -295,7 +328,7 @@ void CLevel_Field::Sync_RemotePlayers()
 			continue;
 
 		const CNetSync::MEMBER* pMember = as_const(Net).Find_Member(static_cast<uint16_t>(pPlayer->Get_PlayerID()));
-		if (Net.Is_Online() && pMember && pMember->iLevel == iMyLevel)
+		if (Net.Is_Online() && pMember && Net.Is_SamePlace(*pMember))
 			continue;
 
 		pPlayer->Set_Dead();
@@ -303,12 +336,12 @@ void CLevel_Field::Sync_RemotePlayers()
 		m_Players.erase(m_Players.begin() + i);
 	}
 
-	/* 2) 같은 레벨에 있는데 아직 캐릭터가 없는 사람 → 받은 위치에 만든다 */
+	/* 2) 같은 장소에 있는데 아직 캐릭터가 없는 사람 → 받은 위치에 만든다 */
 	if (Net.Is_Online())
 	{
 		for (const auto& Member : Net.Get_Members())
 		{
-			if (Member.iLevel != iMyLevel)
+			if (!Net.Is_SamePlace(Member))
 				continue;
 
 			const bool_t isExist = any_of(m_Players.begin(), m_Players.end(), [&Member](const shared_ptr<CPlayer>& pPlayer)
@@ -335,7 +368,7 @@ void CLevel_Field::Sync_RemotePlayers()
 			pPlayer->Apply_NetPose(Pose.vPos, Pose.fDir, Pose.strClip, Pose.fClipTime, Pose.isHittable);
 
 		Actions.clear();
-		Net.Pop_DueActions(iID, iMyLevel, Actions);
+		Net.Pop_DueActions(iID, Actions);
 		for (auto& Action : Actions)
 			pPlayer->Apply_NetAction(Action.strAction, Action.isCancel);
 
@@ -353,10 +386,9 @@ void CLevel_Field::Sync_RemotePlayers()
 void CLevel_Field::Sync_Monsters()
 {
 	CNetSync& Net = CNetSync::Get();
-	const uint8_t iMyLevel = static_cast<uint8_t>(m_eLevel);
 
 	/* 1) 방장이 바뀌었으면 몬스터를 꼭두각시 ↔ AI로 전환 */
-	const bool_t isHost = Net.Is_MonsterHost(iMyLevel);
+	const bool_t isHost = Net.Is_MonsterHost();
 	if (isHost != m_isMonsterHost)
 	{
 		m_isMonsterHost = isHost;
@@ -367,7 +399,7 @@ void CLevel_Field::Sync_Monsters()
 		return;
 
 	/* 2) 방장이 보낸 상태를 0.1초 늦은 시점으로 보간해 적용. 아직 못 받았으면 마지막 모습 그대로 */
-	if (Net.Sample_Monsters(Net.Get_MonsterHostID(iMyLevel), iMyLevel, m_MonsterPoses))
+	if (Net.Sample_Monsters(Net.Get_MonsterHostID(), m_MonsterPoses))
 	{
 		CEffectTable* pEffects = (m_iLocalPlayer < m_Players.size()) ? &m_Players[m_iLocalPlayer]->Get_EffectTable() : nullptr;
 
@@ -438,13 +470,13 @@ void CLevel_Field::Send_MonsterState()
 		Copy_Name(M.szFreezeEffect, sizeof(M.szFreezeEffect), pMonster->Get_FreezeEffect().c_str());
 		Monsters.push_back(M);
 	}
-	Net.Send_MonsterState(static_cast<uint8_t>(m_eLevel), Monsters);
+	Net.Send_MonsterState(Monsters);
 }
 
 void CLevel_Field::Add_NetHitEvents(vector<CActor::HIT_EVENT>& Events)
 {
 	vector<CNetSync::NET_HIT> Hits;
-	CNetSync::Get().Pop_Hits(static_cast<uint8_t>(m_eLevel), Hits);
+	CNetSync::Get().Pop_Hits(Hits);
 	if (!m_isMonsterHost)
 		return;		/* 방장이 아니면 버린다 (방장이 바뀌는 순간 잠깐 겹칠 수 있음) */
 
@@ -489,11 +521,11 @@ void CLevel_Field::Send_LocalState()
 	vector<CPlayer::STARTED_ACTION> Started;
 	pPlayer->Pop_StartedActions(Started);
 	for (auto& Action : Started)
-		CNetSync::Get().Send_Action(static_cast<uint8_t>(m_eLevel), Action.strName, Action.isCancel);
+		CNetSync::Get().Send_Action(Action.strName, Action.isCancel);
 
 	const shared_ptr<CAnimator> pAnimator = pPlayer->Get_Animator();
-	CNetSync::Get().Send_LocalState(static_cast<uint8_t>(m_eLevel), pPlayer->Get_Position(), pPlayer->Get_Dir(),
-		pAnimator->Get_ClipName(), pAnimator->Get_ClipTime(), pPlayer->Is_Hittable());
+	CNetSync::Get().Send_LocalState(pPlayer->Get_Position(), pPlayer->Get_Dir(),
+		pAnimator->Get_ClipName(), pAnimator->Get_ClipTime(), pPlayer->Is_Hittable(), pPlayer->Get_HP(), pPlayer->Get_MaxHP());
 }
 
 shared_ptr<CPlayer> CLevel_Field::Get_SelectedPlayer() const
@@ -608,6 +640,24 @@ void CLevel_Field::Check_Hits(f32_t fTimeDelta)
 			m_pDamageFont->Add(vHead, tReaction.iDamage, isPlayerHit ? CDamageFont::STYLE::PLAYER : CDamageFont::STYLE::MONSTER, Event.pTarget);
 		}
 
+		/* 결과창 기록: 내가 준 데미지·히트, 내가 받은 데미지 */
+		const CActor* pLocal = m_iLocalPlayer < m_Players.size() ? m_Players[m_iLocalPlayer].get() : nullptr;
+		if (!isPlayerHit && !isNetHit && Event.pAttacker == pLocal)
+		{
+			m_iDealtDamage += static_cast<uint32_t>(max(0, tReaction.iDamage));
+			++m_iDealtHits;
+		}
+		if (isPlayerHit && Event.pTarget == pLocal)
+			m_iTakenDamage += static_cast<uint32_t>(max(0, tReaction.iDamage));
+
+		/* 몬스터 HP 막대: 내가 때린 몬스터 */
+		if (!isPlayerHit && !isNetHit && m_pMonsterHud && Event.pAttacker == pLocal)
+		{
+			auto iter = find_if(m_Monsters.begin(), m_Monsters.end(), [&](const shared_ptr<CActor>& p) { return p.get() == Event.pTarget; });
+			if (m_Monsters.end() != iter)
+				m_pMonsterHud->Set_Target(static_pointer_cast<CMonster>(*iter));
+		}
+
 		/* 방장이 아닌데 내가 몬스터를 때렸다: 몬스터 HP·반응의 최종 결과는 방장이 정하므로 방장에게 알린다.
 		   동시에 내 화면에서는 반응을 예측해 바로 보여 준다 (방장 결과는 왕복 + 0.1초 뒤에 오므로 기다리면 늦게 느껴짐).
 		   막타는 예측하지 않는다: 내 화면에서 먼저 죽였는데 방장 쪽에서 안 죽으면(기상 무적 등) 되살릴 수 없으므로 → 쓰러지는 연출은 방장 결과로 */
@@ -615,7 +665,7 @@ void CLevel_Field::Check_Hits(f32_t fTimeDelta)
 		{
 			auto pMonster = static_pointer_cast<CMonster>(*find_if(m_Monsters.begin(), m_Monsters.end(),
 				[&](const shared_ptr<CActor>& p) { return p.get() == Event.pTarget; }));
-			CNetSync::Get().Send_Hit(static_cast<uint8_t>(m_eLevel), pMonster->Get_NetID(), static_cast<uint8_t>(Event.iHit),
+			CNetSync::Get().Send_Hit(pMonster->Get_NetID(), static_cast<uint8_t>(Event.iHit),
 				Event.isProjectile, Event.fDir, Event.strAction);
 
 			HIT_REACTION tPredict = tReaction;
@@ -663,7 +713,8 @@ void CLevel_Field::Check_Portals()
 		if (!Portal.strUI.empty())
 		{
 			isInUIPortal = true;
-			if ("dungeon_select" == Portal.strUI && m_pDungeonSelect && !m_pDungeonSelect->Is_Open() && !m_isPortalUILocked)
+			/* 던전 입구는 파티장(또는 혼자)만 반응. 파티원은 파티장이 입장할 때 같이 끌려간다 */
+			if ("dungeon_select" == Portal.strUI && m_pDungeonSelect && !m_pDungeonSelect->Is_Open() && !m_isPortalUILocked && CNetSync::Get().Is_PartyLeader())
 			{
 				m_pDungeonSelect->Open();
 				pPlayer->Set_InputBlocked(true);
@@ -692,21 +743,85 @@ void CLevel_Field::Update_DungeonSelect()
 	if (CDungeonSelect::RESULT::NONE == eResult)
 		return;
 
+	/* 바로 이동하지 않고 서버에 요청 → 서버가 파티원 전원(나 포함)에게 알림 → Check_DungeonEnter에서 모두 같이 이동.
+	   오프라인이면 CNetSync가 바로 나에게 알림을 넣는다 */
 	if (CDungeonSelect::RESULT::ENTER == eResult)
-	{
-		/* 로더·던전 레벨이 읽을 값 (레벨이 바뀌기 전, 메인 스레드에서 씀) */
-		g_tDungeonRequest.strLevelFile = m_pDungeonSelect->Get_SelectedDungeon()->strLevelFile;
-		m_eNextLevel = LEVEL::DUNGEON;
-	}
+		CNetSync::Get().Request_DungeonEnter(m_pDungeonSelect->Get_SelectedDungeon()->strLevelFile);
 
 	m_pDungeonSelect->Close();
 	if (m_iLocalPlayer < m_Players.size())
 		m_Players[m_iLocalPlayer]->Set_InputBlocked(false);
 }
 
+void CLevel_Field::Update_PartyUI()
+{
+	if (m_pHud)
+		m_pHud->Set_Player(m_iLocalPlayer < m_Players.size() ? m_Players[m_iLocalPlayer] : nullptr);
+	if (!m_pPartyUI)
+		return;
+
+	CNetSync& Net = CNetSync::Get();
+	const float2_t vCam = m_Camera.Get_SnappedPos();		/* UI 픽셀 = 월드 - 카메라 (1배 렌더 타깃) */
+
+	vector<CPartyUI::PICK_TARGET> Targets;
+	vector<CPartyUI::NAME_TAG> NameTags;
+	for (auto& pPlayer : m_Players)
+	{
+		const float3_t vPos = pPlayer->Get_Position();
+		const uint16_t iID = static_cast<uint16_t>(pPlayer->Get_PlayerID());
+
+		/* 이름표: 나 = 흰색, 파티원 = 연두, 그 밖 = 회색 (이름이 없으면 오프라인 나 → 안 그림) */
+		CPartyUI::NAME_TAG Tag;
+		Tag.strName = pPlayer->Is_Local() ? Net.Get_MyName() : Net.Get_Name(iID);
+		if (pPlayer->Is_Local() && Tag.strName.empty() && Net.Is_Online())
+			Tag.strName = Net.Get_Name(Net.Get_MyID());
+		/* 머리 위: 화면 y = 발밑 y - 피격 박스 윗면 높이(점프하면 같이 올라감) - 글자 높이 - 여백 */
+		const BOX3 HeadBox = pPlayer->Get_HurtBox();
+		Tag.vPos = float2_t(vPos.x, vPos.y - HeadBox.vMax.z - 20.f);
+		Tag.vColor = pPlayer->Is_Local() ? float4_t(1.f, 1.f, 1.f, 1.f)
+			: Net.Is_PartyMember(iID) ? float4_t(0.55f, 1.f, 0.55f, 1.f) : float4_t(0.85f, 0.85f, 0.85f, 1.f);
+		if (!Tag.strName.empty())
+			NameTags.push_back(std::move(Tag));
+
+		/* 클릭 영역 = 피격 박스를 화면에 세운 사각형 (x 폭 × 발밑에서 키까지) */
+		if (pPlayer->Is_Local())
+			continue;
+		const BOX3 Box = pPlayer->Get_HurtBox();
+		CPartyUI::PICK_TARGET Target;
+		Target.iID = iID;
+		Target.vRect = float4_t(Box.vMin.x - vCam.x, vPos.y - Box.vMax.z - vCam.y, Box.vMax.x - vCam.x, vPos.y - Box.vMin.z - vCam.y);
+		Targets.push_back(Target);
+	}
+
+	/* 메뉴는 다른 사람이 보이는 공용 장소에서만, 던전 선택 창이 열려 있지 않을 때 */
+	const bool_t isMenuEnabled = (NET_INSTANCE::SHARED == m_Data.eInstance) && !(m_pDungeonSelect && m_pDungeonSelect->Is_Open());
+	m_pPartyUI->Set_Targets(std::move(Targets), std::move(NameTags), isMenuEnabled);
+}
+
+void CLevel_Field::Check_DungeonEnter()
+{
+	/* 파티장이 던전에 들어감 → 어디에 있든(세리아 방 포함) 같이 이동.
+	   로딩 중에 받았으면 CNetSync에 남아 있다가 다음 필드 레벨이 시작하자마자 이동한다 */
+	string strLevelFile;
+	if (!CNetSync::Get().Pop_DungeonEnter(strLevelFile))
+		return;
+
+	if (m_pDungeonSelect && m_pDungeonSelect->Is_Open())
+	{
+		m_pDungeonSelect->Close();
+		if (m_iLocalPlayer < m_Players.size())
+			m_Players[m_iLocalPlayer]->Set_InputBlocked(false);
+	}
+
+	/* 로더·던전 레벨이 읽을 값 (레벨이 바뀌기 전, 메인 스레드에서 씀) */
+	g_tDungeonRequest.strLevelFile = strLevelFile;
+	m_eNextLevel = LEVEL::DUNGEON;
+}
+
 void CLevel_Field::Check_Clear(f32_t fTimeDelta)
 {
-	/* 몬스터가 나오는 레벨에서 다 잡으면 클리어 → 잠시 뒤 들어오기 전 맵으로 (처음부터 던전이면 데이터의 "clear_to") */
+	/* 몬스터가 나오는 레벨에서 다 잡으면 클리어 → 잠시 뒤 데이터의 "clear_to"(던전 = 엘븐가드)로. 없으면 들어오기 전 맵.
+	   파티원은 세리아 방에서 끌려왔어도 던전 입구가 있는 엘븐가드로 돌아간다 (원작과 같음) */
 	if (m_Data.Monsters.empty())
 		return;
 
@@ -717,14 +832,38 @@ void CLevel_Field::Check_Clear(f32_t fTimeDelta)
 
 		m_isCleared = true;
 		m_fClearTimer = CLEAR_RETURN_TIME;
+
+		/* 결과창: 내 기록을 파티원에게 보내고 창을 연다. 캐릭터는 그 자리에 멈춤 */
+		CNetSync::DUNGEON_RESULT Mine;
+		Mine.iID = CNetSync::Get().Get_MyID();
+		Mine.fTime = m_fPlayTime;
+		Mine.iDamage = m_iDealtDamage;
+		Mine.iHits = m_iDealtHits;
+		Mine.iTaken = m_iTakenDamage;
+		CNetSync::Get().Send_DungeonResult(Mine);
+		if (m_pResult)
+			m_pResult->Open(Mine, CLEAR_RETURN_TIME);
+		if (m_iLocalPlayer < m_Players.size())
+			m_Players[m_iLocalPlayer]->Set_InputBlocked(true);
 		return;
 	}
 
+	/* 파티원 기록이 오는 대로 결과창에 추가 (늦게 깬 사람 것도) */
+	vector<CNetSync::DUNGEON_RESULT> Results;
+	CNetSync::Get().Pop_DungeonResults(Results);
+	if (m_pResult)
+		for (auto& Result : Results)
+			m_pResult->Add_Result(Result);
+
 	m_fClearTimer -= fTimeDelta;
-	if (m_fClearTimer > 0.f || LEVEL::END != m_eNextLevel)
+	const bool_t isDone = m_pResult ? m_pResult->Is_Done() : (m_fClearTimer <= 0.f);
+	if (!isDone || LEVEL::END != m_eNextLevel)
 		return;
 
-	m_eNextLevel = Is_FieldLevel(m_ePrevLevel) && m_ePrevLevel != m_eLevel ? m_ePrevLevel : m_Data.eClearTo;
+	if (LEVEL::END != m_Data.eClearTo)
+		m_eNextLevel = m_Data.eClearTo;
+	else
+		m_eNextLevel = Is_FieldLevel(m_ePrevLevel) && m_ePrevLevel != m_eLevel ? m_ePrevLevel : LEVEL::END;
 }
 
 void CLevel_Field::Update_Camera()

@@ -108,6 +108,18 @@
     <ClInclude Include="..\Public\DungeonSelect.h">
       <Filter>02. GameObjects\UI</Filter>
     </ClInclude>
+    <ClInclude Include="..\Public\PartyUI.h">
+      <Filter>02. GameObjects\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\Hud.h">
+      <Filter>02. GameObjects\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\MonsterHud.h">
+      <Filter>02. GameObjects\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\DungeonResult.h">
+      <Filter>02. GameObjects\UI</Filter>
+    </ClInclude>
     <ClInclude Include="..\Public\Client_Defines.h">
       <Filter>99. Defines</Filter>
     </ClInclude>
@@ -213,6 +225,18 @@
       <Filter>02. GameObjects\Effect</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\DungeonSelect.cpp">
+      <Filter>02. GameObjects\UI</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\PartyUI.cpp">
+      <Filter>02. GameObjects\UI</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\Hud.cpp">
+      <Filter>02. GameObjects\UI</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\MonsterHud.cpp">
+      <Filter>02. GameObjects\UI</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\DungeonResult.cpp">
       <Filter>02. GameObjects\UI</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\FieldData.cpp">

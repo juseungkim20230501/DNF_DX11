@@ -36,7 +36,8 @@ namespace Server
 
 		bool Is_Joined() const { return m_isJoined; }
 		const std::string& Get_Job() const { return m_strJob; }
-		void Set_Joined(const std::string& strJob) { m_isJoined = true; m_strJob = strJob; }
+		const std::string& Get_Name() const { return m_strName; }
+		void Set_Joined(const std::string& strJob, const std::string& strName) { m_isJoined = true; m_strJob = strJob; m_strName = strName; }
 
 	private:
 		void Receive_Loop(SOCKET Socket, CMessageQueue<SERVER_EVENT>* pEvents);
@@ -50,5 +51,6 @@ namespace Server
 
 		bool				m_isJoined = false;				/* HELLO를 받아 파티에 들어왔나 (로직 스레드 전용) */
 		std::string			m_strJob;
+		std::string			m_strName;
 	};
 }
