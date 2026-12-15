@@ -5,6 +5,7 @@
 #include "ActionTable.h"
 #include "HitReaction.h"
 #include "EffectPlayer.h"
+#include "Packet.h"		/* NET_BUFF (원격 캐릭터 버프 상태) */
 #include "JsonUtil.h"
 
 NS_BEGIN(Engine)
@@ -111,6 +112,7 @@ public:
 	typedef struct tagBuff
 	{
 		string strName;
+		string strAction;				/* 이 버프를 건 동작 (네트워크로 버프 상태를 보낼 때 이 이름을 보냄) */
 		f32_t fTime = {};
 		uint32_t iStacks = { 1 };
 		uint32_t iMax = { 1 };
@@ -121,6 +123,8 @@ public:
 	} BUFF;
 	const BUFF* Find_Buff(const string& strName) const;
 	const vector<BUFF>& Get_Buffs() const { return m_Buffs; }
+	/* 원격 캐릭터 전용: 받은 버프 상태로 맞춘다 (없던 버프는 만들고, 목록에 없는 버프는 지움). 개수는 받은 값을 그대로 씀 */
+	void Apply_NetBuffs(const NET_BUFF* pBuffs, uint32_t iCount);
 
 	bool_t Is_Frozen() const { return m_fFreezeTime > 0.f; }
 	f32_t Get_FreezeTime() const { return m_fFreezeTime; }

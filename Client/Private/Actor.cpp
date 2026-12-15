@@ -369,7 +369,7 @@ void CActor::Set_Action(const string& strName, const ACTION_DESC* pDesc)
 		auto iter = find_if(m_Buffs.begin(), m_Buffs.end(), [&](const BUFF& Buff) { return Buff.strName == Desc.strName; });
 		if (m_Buffs.end() == iter)
 		{
-			m_Buffs.push_back(BUFF{ Desc.strName, Desc.fTime, 1, max(1u, Desc.iMax), m_pEffectTable->Find(Desc.strIcon), Desc.fGrow, 0.f, Desc.iIconStep });
+			m_Buffs.push_back(BUFF{ Desc.strName, strName, Desc.fTime, 1, max(1u, Desc.iMax), m_pEffectTable->Find(Desc.strIcon), Desc.fGrow, 0.f, Desc.iIconStep });
 		}
 		else
 			iter->fTime = Desc.fTime;
@@ -392,6 +392,28 @@ const CActor::BUFF* CActor::Find_Buff(const string& strName) const
 		if (Buff.strName == strName)
 			return &Buff;
 	return nullptr;
+}
+
+void CActor::Apply_NetBuffs(const NET_BUFF* pBuffs, uint32_t iCount)
+{
+	vector<BUFF> Buffs;
+	for (uint32_t i = 0; i < iCount; ++i)
+	{
+		const string strAction = Read_Name(pBuffs[i].szAction, sizeof(pBuffs[i].szAction));
+		const ACTION_DESC* pDesc = strAction.empty() ? nullptr : Find_Action(strAction);
+		if (!pDesc || pDesc->tBuff.strName.empty())
+			continue;		/* 빈 칸이거나 모르는 동작(데이터 버전이 다름) */
+
+		const BUFF_DESC& Desc = pDesc->tBuff;
+		auto iter = find_if(m_Buffs.begin(), m_Buffs.end(), [&](const BUFF& Buff) { return Buff.strName == Desc.strName; });
+		BUFF Buff = m_Buffs.end() != iter ? *iter
+			: BUFF{ Desc.strName, strAction, 0.f, 1, max(1u, Desc.iMax), m_pEffectTable->Find(Desc.strIcon), 0.f, 0.f, Desc.iIconStep };
+		Buff.iStacks = clamp<uint32_t>(pBuffs[i].iStacks, 1u, Buff.iMax);
+		Buff.fTime = pBuffs[i].iTimeDs / 10.f;
+		Buff.fGrow = 0.f;		/* 개수는 보낸 쪽 값만 따른다 (여기서도 늘리면 받은 값과 엇갈려 문양이 깜빡임) */
+		Buffs.push_back(std::move(Buff));
+	}
+	m_Buffs = std::move(Buffs);
 }
 
 void CActor::Render_BuffIcons() const

@@ -33,6 +33,7 @@ using namespace DirectX;
 #include <memory>
 #include <fstream>
 #include <deque>
+#include <array>
 #include <thread>
 #include <mutex>
 #include <shared_mutex>

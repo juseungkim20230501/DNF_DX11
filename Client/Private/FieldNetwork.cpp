@@ -51,7 +51,10 @@ void CFieldNetwork::Sync_RemotePlayers(f32_t fTimeDelta)
 		const uint16_t iID = static_cast<uint16_t>(pPlayer->Get_PlayerID());
 		CNetSync::REMOTE_POSE Pose;
 		if (Net.Sample_Pose(iID, Pose))
+		{
 			pPlayer->Apply_NetPose(Pose.vPos, Pose.fDir, Pose.strClip, Pose.fClipTime, Pose.isHittable);
+			pPlayer->Apply_NetBuffs(Pose.Buffs.data(), static_cast<uint32_t>(Pose.Buffs.size()));
+		}
 
 		m_Actions.clear();
 		Net.Pop_DueActions(iID, m_Actions);
@@ -195,7 +198,17 @@ void CFieldNetwork::Send_LocalState()
 	for (auto& Action : Started)
 		CNetSync::Get().Send_Action(Action.strName, Action.isCancel);
 
+	/* 버프 상태 (나중에 내 화면에 들어온 사람도 문양이 보이게) */
+	array<NET_BUFF, MAX_NET_BUFFS> Buffs = {};
+	const vector<CActor::BUFF>& MyBuffs = pPlayer->Get_Buffs();
+	for (size_t i = 0; i < MyBuffs.size() && i < Buffs.size(); ++i)
+	{
+		Copy_Name(Buffs[i].szAction, sizeof(Buffs[i].szAction), MyBuffs[i].strAction.c_str());
+		Buffs[i].iStacks = static_cast<uint8_t>(min(MyBuffs[i].iStacks, 255u));
+		Buffs[i].iTimeDs = static_cast<uint16_t>(clamp(MyBuffs[i].fTime * 10.f + 0.5f, 1.f, 65535.f));
+	}
+
 	const shared_ptr<CAnimator> pAnimator = pPlayer->Get_Animator();
 	CNetSync::Get().Send_LocalState(pPlayer->Get_Position(), pPlayer->Get_Dir(),
-		pAnimator->Get_ClipName(), pAnimator->Get_ClipTime(), pPlayer->Is_Hittable(), pPlayer->Get_HP(), pPlayer->Get_MaxHP());
+		pAnimator->Get_ClipName(), pAnimator->Get_ClipTime(), pPlayer->Is_Hittable(), pPlayer->Get_HP(), pPlayer->Get_MaxHP(), Buffs);
 }

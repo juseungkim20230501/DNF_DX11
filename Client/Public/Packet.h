@@ -20,7 +20,7 @@ namespace Client
 	using Engine::PACKET_HEADER;
 	using Engine::NET_PACKET;
 
-	constexpr uint16_t PROTOCOL_VERSION = 10;		/* 2: STATE, 3: ACTION, 4: 몬스터 동기화 (STATE에 레벨 체류 시간, MONSTER_STATE, HIT), 5: STATE에 플래그(맞을 수 있음), 6: 레벨 → 장소(레벨 + 인스턴스), 7: 이름·파티·던전 동시 입장, 8: STATE에 HP (파티원 HUD), DUNGEON_RESULT, 9: 장소에 던전 방 번호, ROOM_MOVE, 10: 한 방 몬스터 상한 32 → 48 */
+	constexpr uint16_t PROTOCOL_VERSION = 11;		/* 2: STATE, 3: ACTION, 4: 몬스터 동기화 (STATE에 레벨 체류 시간, MONSTER_STATE, HIT), 5: STATE에 플래그(맞을 수 있음), 6: 레벨 → 장소(레벨 + 인스턴스), 7: 이름·파티·던전 동시 입장, 8: STATE에 HP (파티원 HUD), DUNGEON_RESULT, 9: 장소에 던전 방 번호, ROOM_MOVE, 10: 한 방 몬스터 상한 32 → 48, 11: STATE에 버프 */
 	constexpr uint16_t DEFAULT_PORT = 7777;
 	constexpr uint32_t MAX_PLAYERS = 8;			/* 한 서버 최대 인원 */
 	constexpr uint32_t MAX_PARTY = 4;			/* 파티 하나 최대 인원 (원작과 같음) */
@@ -198,7 +198,18 @@ namespace Client
 		uint16_t		iSenderID = 0;		/* 서버가 채움 */
 	} RELAY_HEADER;
 
-	/* 위치 상태 (64바이트 × 초당 20번 ≈ 1.3KB/초)
+	/* 버프 하나의 상태 (STATE에 실림). 버프는 동작을 시작할 때(ACTION) 걸리지만, 상대가 내 화면에 나타나기 전에 건 버프
+	   (다른 방·마을에서 걸고 들어옴, 방·레벨이 바뀌어 원격 캐릭터를 새로 만듦)는 ACTION을 못 받는다 → 상태로도 계속 보낸다 */
+	constexpr uint32_t MAX_NET_BUFFS = 2;
+	typedef struct tagNetBuff
+	{
+		char			szAction[CLIP_NAME_LEN] = {};	/* 버프를 건 동작 이름 → 받는 쪽이 동작 표에서 버프 데이터(문양·최대 개수)를 찾는다. 비면 빈 칸 */
+		uint8_t			iStacks = 0;		/* 쌓인 개수 */
+		uint8_t			iPad = 0;
+		uint16_t		iTimeDs = 0;		/* 남은 시간 (0.1초 단위) */
+	} NET_BUFF;
+
+	/* 위치 상태 (120바이트 × 초당 20번 ≈ 2.4KB/초)
 	   받는 쪽은 이 값들을 시각과 함께 쌓아 두고 0.1초 늦게, 두 값 사이를 채워(보간) 그린다 */
 	typedef struct tagPktState
 	{
@@ -212,6 +223,7 @@ namespace Client
 		uint32_t		iLevelTimeMs = 0;	/* 이 레벨에 들어온 지 지난 시간(ms) → 가장 오래 있던 사람이 몬스터 방장 */
 		uint16_t		iHP = 0, iMaxHP = 0;	/* 파티원 HUD (장소가 달라도 표시) */
 		char			szClip[CLIP_NAME_LEN] = {};
+		NET_BUFF		Buffs[MAX_NET_BUFFS] = {};
 	} PKT_STATE;
 
 	/* 동작 시작 이벤트 (39바이트, 동작을 시작할 때만)
@@ -321,7 +333,8 @@ namespace Client
 	static_assert(sizeof(PACKET_HEADER) == 4, "packet header must be 4 bytes");
 	static_assert(sizeof(RELAY_HEADER) == 6, "relay header must be 6 bytes");
 	static_assert(sizeof(NET_PLACE) == 4, "place size changed: check PROTOCOL_VERSION");
-	static_assert(sizeof(PKT_STATE) == 64, "state packet size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(NET_BUFF) == 28, "buff entry size changed: check PROTOCOL_VERSION");
+	static_assert(sizeof(PKT_STATE) == 120, "state packet size changed: check PROTOCOL_VERSION");
 	static_assert(sizeof(PKT_ACTION) == 39, "action packet size changed: check PROTOCOL_VERSION");
 	static_assert(sizeof(NET_MONSTER) == 64, "monster entry size changed: check PROTOCOL_VERSION");
 	static_assert(sizeof(PKT_MONSTER_STATE) == 15, "monster state header size changed: check PROTOCOL_VERSION");

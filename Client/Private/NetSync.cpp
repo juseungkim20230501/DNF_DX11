@@ -41,6 +41,11 @@ void CNetSync::Initialize()
 		LocalFree(pArgv);
 	}
 
+	/* 창 제목에 이름: 같은 PC에서 창을 여러 개 띄웠을 때 녹화 프로그램(OBS 창 캡처)이 제목으로 창을 구분한다.
+	   Debug 빌드는 매 프레임 디버그 정보로 제목을 덮어씀 */
+	if (!m_strName.empty())
+		SetWindowTextW(g_hWnd, To_Wide("DNF - " + m_strName).c_str());
+
 	if (m_isAutoConnect)
 		Connect();
 }
@@ -266,6 +271,7 @@ void CNetSync::On_State(const PKT_STATE& State)
 	Snapshot.fClipTime = State.fClipTime;
 	Snapshot.fLevelTime = State.iLevelTimeMs / 1000.f;
 	Snapshot.isHittable = (State.iFlags & STATE_FLAG_HITTABLE) != 0;
+	copy(begin(State.Buffs), end(State.Buffs), Snapshot.Buffs.begin());
 	pMember->iHP = State.iHP;
 	pMember->iMaxHP = State.iMaxHP;
 
@@ -729,7 +735,8 @@ void CNetSync::Pop_Hits(vector<NET_HIT>& Out)
 	m_PendingHits.clear();
 }
 
-void CNetSync::Send_LocalState(const float3_t& vPos, f32_t fDir, const string& strClip, f32_t fClipTime, bool_t isHittable, int32_t iHP, int32_t iMaxHP)
+void CNetSync::Send_LocalState(const float3_t& vPos, f32_t fDir, const string& strClip, f32_t fClipTime, bool_t isHittable, int32_t iHP, int32_t iMaxHP,
+	const array<NET_BUFF, MAX_NET_BUFFS>& Buffs)
 {
 	/* 받을 사람이 없으면 보내지 않는다 (누가 들어오면 JOIN을 받은 다음 프레임부터 보냄) */
 	if (!Is_Online() || m_Members.empty())
@@ -758,6 +765,7 @@ void CNetSync::Send_LocalState(const float3_t& vPos, f32_t fDir, const string& s
 	State.iHP = static_cast<uint16_t>(clamp(iHP, 0, 0xFFFF));
 	State.iMaxHP = static_cast<uint16_t>(clamp(iMaxHP, 0, 0xFFFF));
 	Copy_Name(State.szClip, sizeof(State.szClip), strClip.c_str());
+	copy(Buffs.begin(), Buffs.end(), State.Buffs);
 
 	if (CGameInstance::Get().Net_Send(&State, sizeof(State)))
 		++m_iNumSent;
@@ -782,6 +790,7 @@ bool_t CNetSync::Sample_Pose(uint16_t iID, REMOTE_POSE& Out) const
 	const SNAPSHOT& A = Snaps[i];
 	Out.fDir = A.fDir;
 	Out.isHittable = A.isHittable;
+	Out.Buffs = A.Buffs;
 	Out.strClip = A.strClip;
 
 	if (i + 1 >= Snaps.size() || fRenderTime <= A.fTime)
@@ -796,6 +805,8 @@ bool_t CNetSync::Sample_Pose(uint16_t iID, REMOTE_POSE& Out) const
 	/* 보간: A와 B 사이에서 fRenderTime이 차지하는 비율 t (0~1) */
 	const SNAPSHOT& B = Snaps[i + 1];
 	const f32_t t = static_cast<f32_t>((fRenderTime - A.fTime) / (B.fTime - A.fTime));
+	/* 버프는 B 것: 버프를 거는 ACTION은 그 시각(A와 B 사이)에 걸리므로, A 것을 쓰면 방금 건 버프를 다음 프레임에 지웠다가 다시 만든다(깜빡임) */
+	Out.Buffs = B.Buffs;
 	XMStoreFloat3(&Out.vPos, XMVectorLerp(XMLoadFloat3(&A.vPos), XMLoadFloat3(&B.vPos), t));
 
 	/* 클립 시간: A부터 흐른 만큼 더한다. B도 같은 클립인데 B의 시간이 더 작으면(히트스톱 등으로 멈춤) B를 넘지 않게 */
