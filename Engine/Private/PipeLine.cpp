@@ -13,6 +13,12 @@ CPipeLine::~CPipeLine()
 void CPipeLine::Set_Transform(D3DTS eType, fmatrix_t TransformMatrix)
 {
     XMStoreFloat4x4(&m_TransformMatrices[ETOUI(eType)], TransformMatrix);
+
+    /* 역행렬·카메라 위치도 바로 맞춘다: 카메라가 프레임 중간(Late_Update)에 바꿔도
+       같은 프레임에 Get_CamPosition·Get_InverseTransform을 읽는 쪽이 이전 값을 보지 않게 (Update는 절두체만 다시 만듦) */
+    XMStoreFloat4x4(&m_TransformInverseMatrices[ETOUI(eType)], XMMatrixInverse(nullptr, TransformMatrix));
+    if (D3DTS::VIEW == eType)
+        memcpy(&m_vCamPosition, &m_TransformInverseMatrices[ETOUI(D3DTS::VIEW)]._41, sizeof(float4_t));
 }
 
 const float4_t* CPipeLine::Get_CamPosition()

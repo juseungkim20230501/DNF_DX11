@@ -12,6 +12,7 @@
 #include "MonsterHud.h"
 #include "DungeonResult.h"
 #include "EffectTable.h"
+#include "Camera_Player.h"
 
 #include <set>
 #include "FieldData.h"
@@ -152,6 +153,11 @@ HRESULT CLoader::Ready_For_Static()
 
     if (FAILED(CGameInstance::Get().Add_Prototype(iStatic, TEXT("Prototype_GameObject_BackGround"),
         CBackGround::Create(m_pDevice, m_pContext))))
+        return E_FAIL;
+
+    /* 필드 레벨 카메라 (레벨마다 Layer_Camera에 하나) */
+    if (FAILED(CGameInstance::Get().Add_Prototype(iStatic, TEXT("Prototype_GameObject_Camera_Player"),
+        CCamera_Player::Create(m_pDevice, m_pContext))))
         return E_FAIL;
 
     /* For. UI 시트 (Resources/Sprites/ui/<이름>): 던전 선택 창 공용 + dungeons.json의 지도·던전 아이콘 */

@@ -27,7 +27,7 @@ private:
 	LEVEL m_eLevel = { LEVEL::END };
 	LEVEL m_ePrevLevel = { LEVEL::END };
 	FIELD_DATA m_Data;
-	CAMERA2D m_Camera;						/* 로컬 플레이어를 데드존 방식으로 따라간다 */
+	shared_ptr<class CCamera_Player> m_pCamera = { nullptr };	/* Layer_Camera. 로컬 플레이어를 따라간다 (디버그 그리기·맵 창이 값을 읽고 고친다) */
 	shared_ptr<class CBackGround> m_pBackGround = { nullptr };	/* 맵 편집 창이 레이어를 고친다 */
 	bool_t m_isMapSaved = { false };
 	/* 맵 오브젝트 편집: 켜면 화면 클릭으로 고르고 끌어서 옮긴다 */
@@ -100,7 +100,7 @@ private:
 	void Check_Portals();
 	void Check_DungeonEnter();			/* 서버가 보낸 던전 입장(파티장이 들어감) → 같이 이동 */
 	void Check_Clear(f32_t fTimeDelta);
-	void Update_Camera();
+	void Forward_CameraShake();		/* 이번 프레임에 이펙트가 요청한 흔들림을 카메라로 */
 
 #ifdef USE_IMGUI
 	/* 개발 도구 (Level_Field_Debug.cpp, Debug 구성만) */

@@ -46,6 +46,9 @@
     <Filter Include="02. Utility\02. GameObject">
       <UniqueIdentifier>{79633965-1cbb-49e7-9839-e3446354e982}</UniqueIdentifier>
     </Filter>
+    <Filter Include="02. Utility\02. GameObject\Camera">
+      <UniqueIdentifier>{2592ca19-0331-4f35-83fd-60a935169a36}</UniqueIdentifier>
+    </Filter>
     <Filter Include="02. Utility\02. GameObject\Manager">
       <UniqueIdentifier>{2106820d-867d-4eee-8943-26f5916517a9}</UniqueIdentifier>
     </Filter>
@@ -116,6 +119,9 @@
     </ClInclude>
     <ClInclude Include="..\Public\JsonUtil.h">
       <Filter>02. Utility\07. Data</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\Camera.h">
+      <Filter>02. Utility\02. GameObject\Camera</Filter>
     </ClInclude>
     <ClInclude Include="..\Public\Camera2D.h">
       <Filter>02. Utility\06. Math</Filter>
@@ -235,6 +241,9 @@
     </ClCompile>
     <ClCompile Include="..\Private\GameObject.cpp">
       <Filter>02. Utility\02. GameObject</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Private\Camera.cpp">
+      <Filter>02. Utility\02. GameObject\Camera</Filter>
     </ClCompile>
     <ClCompile Include="..\Private\UIObject.cpp">
       <Filter>02. Utility\02. GameObject\UI</Filter>

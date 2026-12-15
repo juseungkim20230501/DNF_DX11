@@ -1,6 +1,7 @@
 /* CLevel_Field의 개발 도구: ImGui 창(Debug·Animation·QuickSlot·Map), 박스·발밑 표시, 맵 오브젝트 편집.
    USE_IMGUI(Debug 구성에서만 정의)일 때만 컴파일된다 → 배포(Release) 빌드에는 ImGui가 들어가지 않는다 */
 #include "Level_Field.h"
+#include "Camera_Player.h"
 
 #include "GameInstance.h"
 #include "Player.h"
@@ -272,7 +273,7 @@ void CLevel_Field::Render_Panel_Animation()
 
 	/* 발밑 위치 십자 표시 (월드 → 화면) */
 	const float2_t vFootWorld = pPlayer->Get_FootScreenPos();
-	const float2_t vFoot = m_Camera.To_Screen(vFootWorld.x, vFootWorld.y);
+	const float2_t vFoot = m_pCamera->Get_Camera().To_Screen(vFootWorld.x, vFootWorld.y);
 	ImDrawList* pDrawList = ImGui::GetBackgroundDrawList();
 	pDrawList->AddLine(ImVec2(vFoot.x - 10.f, vFoot.y), ImVec2(vFoot.x + 10.f, vFoot.y), IM_COL32(255, 60, 60, 255));
 	pDrawList->AddLine(ImVec2(vFoot.x, vFoot.y - 10.f), ImVec2(vFoot.x, vFoot.y + 10.f), IM_COL32(255, 60, 60, 255));
@@ -341,7 +342,7 @@ void CLevel_Field::Render_Boxes()
 		return;
 
 	ImDrawList* pDrawList = ImGui::GetBackgroundDrawList();
-	const CAMERA2D& Camera = m_Camera;
+	const CAMERA2D& Camera = m_pCamera->Get_Camera();
 
 	/* 맞은 액터: 피격 박스를 잠깐 빨갛게 채운다 (판정 확인용) */
 	for (auto& [pActor, fFlash] : m_HitFlash)
@@ -743,18 +744,18 @@ void CLevel_Field::Render_Panel_Map()
 		return;
 	}
 
-	ImGui::Text("%s  camera x %.0f", Get_LevelName(m_eLevel), m_Camera.vPos.x);
+	ImGui::Text("%s  camera x %.0f", Get_LevelName(m_eLevel), m_pCamera->Get_Camera().vPos.x);
 
 	/* 데드존: 화면 비율. 플레이어가 이 범위를 벗어나면 카메라가 따라간다 */
-	if (ImGui::DragFloat("Zoom", &m_Camera.fZoom, 0.002f, 0.5f, 3.f, "%.3f"))
-		m_Camera.Clamp();
+	if (ImGui::DragFloat("Zoom", &m_pCamera->Get_Camera().fZoom, 0.002f, 0.5f, 3.f, "%.3f"))
+		m_pCamera->Get_Camera().Clamp();
 	ImGui::SameLine();
 	if (ImGui::SmallButton("Default"))
 	{
-		m_Camera.fZoom = g_fDefaultZoom;
-		m_Camera.Clamp();
+		m_pCamera->Get_Camera().fZoom = g_fDefaultZoom;
+		m_pCamera->Get_Camera().Clamp();
 	}
-	ImGui::DragFloatRange2("Dead Zone", &m_Camera.fDeadLeft, &m_Camera.fDeadRight, 0.005f, 0.f, 1.f, "%.2f");
+	ImGui::DragFloatRange2("Dead Zone", &m_pCamera->Get_Camera().fDeadLeft, &m_pCamera->Get_Camera().fDeadRight, 0.005f, 0.f, 1.f, "%.2f");
 
 	if (!m_pBackGround)
 	{
@@ -763,7 +764,7 @@ void CLevel_Field::Render_Panel_Map()
 	}
 
 	if (ImGui::DragFloat("Map Width", &m_pBackGround->Get_MapWidth(), 1.f, 100.f, 10000.f, "%.0f"))
-		m_Camera.fMapRight = m_pBackGround->Get_MapWidth();
+		m_pCamera->Get_Camera().fMapRight = m_pBackGround->Get_MapWidth();
 
 	/* 레이어: 위치·반복 간격·시차를 화면을 보며 맞춘다 */
 	auto& Layers = m_pBackGround->Get_Layers();
@@ -852,7 +853,7 @@ void CLevel_Field::Render_MapObjectEditor()
 		{
 			MAP_OBJECT Object{};
 			Object.strSheet = m_Data.Palette[m_iPaletteIndex];
-			Object.fX = roundf(m_Camera.vPos.x + m_Camera.Get_ViewWidth() * 0.5f - 100.f);
+			Object.fX = roundf(m_pCamera->Get_Camera().vPos.x + m_pCamera->Get_Camera().Get_ViewWidth() * 0.5f - 100.f);
 			Object.fY = 100.f;
 			Objects.push_back(Object);
 			m_iSelectedObject = static_cast<int32_t>(Objects.size()) - 1;
@@ -942,8 +943,8 @@ void CLevel_Field::Update_ObjectDrag()
 
 	ImGuiIO& IO = ImGui::GetIO();
 	/* 화면 → 월드: 스냅된 카메라 위치 + 화면 좌표 / 확대 비율 */
-	const float2_t vCamera = m_Camera.Get_SnappedPos();
-	const float2_t vMouse(vCamera.x + IO.MousePos.x / m_Camera.Get_ScaleX(), vCamera.y + IO.MousePos.y / m_Camera.Get_ScaleY());
+	const float2_t vCamera = m_pCamera->Get_Camera().Get_SnappedPos();
+	const float2_t vMouse(vCamera.x + IO.MousePos.x / m_pCamera->Get_Camera().Get_ScaleX(), vCamera.y + IO.MousePos.y / m_pCamera->Get_Camera().Get_ScaleY());
 
 	vector<MAP_OBJECT>& Objects = m_pBackGround->Get_Objects();
 
@@ -973,7 +974,7 @@ void CLevel_Field::Render_MapEditOverlay()
 
 	ImDrawList* pDrawList = ImGui::GetBackgroundDrawList();
 	auto Draw_Rect = [&](f32_t fLeft, f32_t fTop, f32_t fRight, f32_t fBottom, ImU32 iColor, f32_t fThickness) {
-		const float2_t vMin = m_Camera.To_Screen(fLeft, fTop), vMax = m_Camera.To_Screen(fRight, fBottom);
+		const float2_t vMin = m_pCamera->Get_Camera().To_Screen(fLeft, fTop), vMax = m_pCamera->Get_Camera().To_Screen(fRight, fBottom);
 		pDrawList->AddRect(ImVec2(vMin.x, vMin.y), ImVec2(vMax.x, vMax.y), iColor, 0.f, 0, fThickness);
 	};
 
@@ -982,7 +983,7 @@ void CLevel_Field::Render_MapEditOverlay()
 	for (auto& Portal : m_Data.Portals)
 	{
 		Draw_Rect(Portal.fBox[0], Portal.fBox[1], Portal.fBox[2], Portal.fBox[3], IM_COL32(200, 100, 255, 255), 2.f);
-		const float2_t vText = m_Camera.To_Screen(Portal.fBox[0], Portal.fBox[1]);
+		const float2_t vText = m_pCamera->Get_Camera().To_Screen(Portal.fBox[0], Portal.fBox[1]);
 		pDrawList->AddText(ImVec2(vText.x + 2.f, vText.y - 16.f), IM_COL32(200, 100, 255, 255), Get_LevelName(Portal.eTo));
 	}
 
@@ -997,7 +998,7 @@ void CLevel_Field::Render_MapEditOverlay()
 		Draw_Rect(vRect.x, vRect.y, vRect.z, vRect.w, isSelected ? IM_COL32(255, 230, 60, 255) : IM_COL32(255, 255, 255, 70), isSelected ? 2.f : 1.f);
 		if (isSelected)
 		{
-			const float2_t vText = m_Camera.To_Screen(vRect.x, vRect.y);
+			const float2_t vText = m_pCamera->Get_Camera().To_Screen(vRect.x, vRect.y);
 			char szText[96] = {};
 			sprintf_s(szText, "%u %s (%.0f, %.0f)", i, Objects[i].strSheet.c_str(), Objects[i].fX, Objects[i].fY);
 			pDrawList->AddText(ImVec2(vText.x + 2.f, vText.y + 2.f), IM_COL32(255, 230, 60, 255), szText);

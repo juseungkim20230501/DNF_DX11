@@ -1,4 +1,5 @@
 #include "Level_Field.h"
+#include "Camera_Player.h"
 
 #include "GameInstance.h"
 #include "Player.h"
@@ -64,14 +65,9 @@ HRESULT CLevel_Field::Initialize(LEVEL eLevel, LEVEL ePrevLevel)
 	if (FAILED(Ready_Layer_Player(TEXT("Layer_Player"))))
 		return E_FAIL;
 
-	/* 카메라: 맵 폭으로 막고, 처음에는 로컬 플레이어가 가운데 오게 */
-	m_Camera.fMapLeft = 0.f;
-	m_Camera.fMapRight = m_Data.fWidth;
+	/* 카메라가 로컬 플레이어를 따라간다 (처음에는 가운데) */
 	if (m_iLocalPlayer < m_Players.size())
-		m_Camera.Snap(m_Players[m_iLocalPlayer]->Get_Position().x);
-	else
-		m_Camera.Clamp();
-	Update_Camera();
+		m_pCamera->Set_Target(m_Players[m_iLocalPlayer]);
 
 	return S_OK;
 }
@@ -93,7 +89,7 @@ void CLevel_Field::Update(f32_t fTimeDelta)
 	Update_DungeonSelect();
 	Check_DungeonEnter();
 	Check_Portals();
-	Update_Camera();
+	Forward_CameraShake();
 	Update_PartyUI();
 	Send_LocalState();			/* 이번 프레임 결과(위치·클립)를 보낸다 (초당 20번으로 제한) */
 	Send_MonsterState();		/* 몬스터 방장이면 몬스터 상태도 */
@@ -130,7 +126,7 @@ HRESULT CLevel_Field::Render()
 	{
 		const float3_t vPos = m_Players[m_iLocalPlayer]->Get_Position();
 		strTitle += " (" + to_string(static_cast<int32_t>(vPos.x)) + ", " + to_string(static_cast<int32_t>(vPos.y)) + ")";
-		strTitle += " cam " + to_string(static_cast<int32_t>(m_Camera.Get_SnappedPos().x));
+		strTitle += " cam " + to_string(static_cast<int32_t>(m_pCamera->Get_Camera().Get_SnappedPos().x));
 	}
 	if (CNetSync::Get().Is_Online())
 		strTitle += " net #" + to_string(CNetSync::Get().Get_MyID()) + " +" + to_string(CNetSync::Get().Get_Members().size());
@@ -171,11 +167,19 @@ HRESULT CLevel_Field::Render()
 
 HRESULT CLevel_Field::Ready_Camera()
 {
-	/* 2D 월드 좌표계: 좌상단 (0, 0), 오른쪽 +x, 아래쪽 +y (월드 픽셀). 투영은 Update_Camera가 배율에 맞춰 정한다 */
-	m_Camera.fScreenWidth = static_cast<f32_t>(g_iWinSizeX);
-	m_Camera.fScreenHeight = static_cast<f32_t>(g_iWinSizeY);
-	m_Camera.fZoom = g_fDefaultZoom;
-	CGameInstance::Get().Set_Transform(D3DTS::VIEW, XMMatrixIdentity());
+	/* 카메라를 먼저 만든다: 만드는 순간 뷰·투영·픽셀 화면이 이 레벨 값으로 정해져서, 뒤에 만드는 UI가 화면 크기를 바로 읽을 수 있다.
+	   대상(로컬 플레이어)은 플레이어를 만든 뒤 Set_Target */
+	CCamera::CAMERA_DESC Desc{};
+	Desc.vScreenSize = float2_t(static_cast<f32_t>(g_iWinSizeX), static_cast<f32_t>(g_iWinSizeY));
+	Desc.fZoom = g_fDefaultZoom;
+	Desc.fMapLeft = 0.f;
+	Desc.fMapRight = m_Data.fWidth;
+
+	shared_ptr<CGameObject> pCamera = { nullptr };
+	if (FAILED(CGameInstance::Get().Add_GameObject_to_Layer(ETOUI(LEVEL::STATIC), TEXT("Prototype_GameObject_Camera_Player"),
+		ETOUI(m_eLevel), TEXT("Layer_Camera"), &Desc, &pCamera)))
+		return E_FAIL;
+	m_pCamera = static_pointer_cast<CCamera_Player>(pCamera);
 
 	return S_OK;
 }
@@ -783,7 +787,7 @@ void CLevel_Field::Update_PartyUI()
 		return;
 
 	CNetSync& Net = CNetSync::Get();
-	const float2_t vCam = m_Camera.Get_SnappedPos();		/* UI 픽셀 = 월드 - 카메라 (1배 렌더 타깃) */
+	const float2_t vCam = m_pCamera->Get_Camera().Get_SnappedPos();		/* UI 픽셀 = 월드 - 카메라 (1배 렌더 타깃) */
 
 	vector<CPartyUI::PICK_TARGET> Targets;
 	vector<CPartyUI::NAME_TAG> NameTags;
@@ -888,36 +892,21 @@ void CLevel_Field::Check_Clear(f32_t fTimeDelta)
 		m_eNextLevel = Is_FieldLevel(m_ePrevLevel) && m_ePrevLevel != m_eLevel ? m_ePrevLevel : LEVEL::END;
 }
 
-void CLevel_Field::Update_Camera()
+void CLevel_Field::Forward_CameraShake()
 {
-	/* 로컬 플레이어를 따라간다 (데드존 밖으로 나간 만큼만). 레벨 Update 끝 = 이번 프레임 최종 위치 기준.
-	   뷰 행렬만 바꾸면 배치 렌더러가 모든 스프라이트에 적용한다 (UI 그룹이 생기면 UI는 따로 단위 행렬로) */
-	if (m_iLocalPlayer < m_Players.size())
-		m_Camera.Follow(m_Players[m_iLocalPlayer]->Get_Position().x);
-
-	/* 이번 프레임에 이펙트가 요청한 흔들림 (내려찍기 충격 등) */
+	/* 따라가기·흔들림 진행·파이프라인 반영은 카메라 객체(CCamera_Player::Late_Update)가 한다.
+	   레벨은 액터가 이번 프레임에 요청한 흔들림(내려찍기 충격 등)만 넘긴다 → 다음 프레임부터 흔들림 */
 	f32_t fStrength = {}, fTime = {};
 	for (auto& pMonster : m_Monsters)
 	{
 		if (pMonster->Pop_CameraShake(fStrength, fTime))
-			m_Camera.Shake(fStrength, fTime);
+			m_pCamera->Shake(fStrength, fTime);
 	}
 	for (auto& pPlayer : m_Players)
 	{
 		if (pPlayer->Pop_CameraShake(fStrength, fTime))
-			m_Camera.Shake(fStrength, fTime);
+			m_pCamera->Shake(fStrength, fTime);
 	}
-	m_Camera.Update_Shake(m_fTimeDelta);
-
-	/* 월드는 보이는 크기(화면 / 배율, 정수)의 렌더 타깃에 1배로 그린 뒤 엔진이 화면으로 확대한다.
-	   뷰 = 월드 정수 픽셀로 반올림한 카메라 위치, 투영 = 렌더 타깃 크기 그대로 */
-	const f32_t fViewWidth = m_Camera.Get_ViewWidth(), fViewHeight = m_Camera.Get_ViewHeight();
-	CGameInstance::Get().Set_PixelScreen(static_cast<uint32_t>(fViewWidth), static_cast<uint32_t>(fViewHeight));
-
-	const float2_t vCamera = m_Camera.Get_SnappedPos();
-	CGameInstance::Get().Set_Transform(D3DTS::VIEW, XMMatrixTranslation(-vCamera.x, -vCamera.y, 0.f));
-	CGameInstance::Get().Set_Transform(D3DTS::PROJ,
-		XMMatrixOrthographicOffCenterLH(0.f, fViewWidth, fViewHeight, 0.f, 0.f, 1.f));
 }
 
 unique_ptr<CLevel_Field> CLevel_Field::Create(ComPtr<ID3D11Device> pDevice, ComPtr<ID3D11DeviceContext> pContext, LEVEL eLevel, LEVEL ePrevLevel)

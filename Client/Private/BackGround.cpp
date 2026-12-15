@@ -58,9 +58,9 @@ void CBackGround::Late_Update(f32_t fTimeDelta)
 
 HRESULT CBackGround::Render()
 {
-	/* 카메라 x = 뷰 행렬 이동의 반대. 레벨 객체를 가리키지 않고 이번 프레임 뷰 행렬에서 읽는다
-	   (레벨이 바뀌는 프레임에는 레벨이 먼저 지워지고 이 오브젝트는 렌더 목록 덕분에 한 번 더 그려진다) */
-	const f32_t fCameraX = -CGameInstance::Get().Get_Transform(D3DTS::VIEW)->_41;
+	/* 카메라 위치는 파이프라인에서 (카메라 객체를 가리키지 않음: 레벨이 바뀌는 프레임에는 카메라가 먼저 지워지고
+	   이 오브젝트는 렌더 목록 덕분에 한 번 더 그려진다) */
+	const f32_t fCameraX = CGameInstance::Get().Get_CamPosition()->x;
 
 	for (auto& Layer : m_Layers)
 	{
@@ -182,8 +182,8 @@ void CBackGround::Draw_Layer(const MAP_LAYER& Layer, const CSpriteSheet& Sheet, 
 	/* 시차: 카메라가 fCameraX만큼 갈 때 이 레이어는 fCameraX * parallax만큼만 지나가 보이도록,
 	   월드 위치를 fCameraX * (1 - parallax)만큼 같이 밀어 둔다 (뷰 행렬이 fCameraX를 빼므로) */
 	const f32_t fShift = fCameraX * (1.f - Layer.fParallax);
-	/* 보이는 월드 폭 = 투영 행렬 폭 (ortho: _11 = 2 / 폭). 확대하면 줄어든다 */
-	const f32_t fViewWidth = 2.f / CGameInstance::Get().Get_Transform(D3DTS::PROJ)->_11;
+	/* 보이는 월드 폭 = 1배 렌더 타깃 폭. 확대하면 줄어든다 */
+	const f32_t fViewWidth = CGameInstance::Get().Get_PixelScreenSize().x;
 	const f32_t fViewLeft = fCameraX, fViewRight = fCameraX + fViewWidth;
 	const uint32_t iNumFrames = static_cast<uint32_t>(Layer.Frames.size());
 

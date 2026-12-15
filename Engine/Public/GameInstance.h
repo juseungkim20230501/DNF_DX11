@@ -73,6 +73,8 @@ public: /* For. Renderer */
 	uint32_t Get_NumSprites();
 	uint32_t Get_NumSpriteDrawCalls();
 	HRESULT Set_PixelScreen(uint32_t iWidth, uint32_t iHeight);
+	/* 그려지는 화면 크기 = 월드가 1배로 그려지는 렌더 타깃 (2D에서는 보이는 월드 크기 = UI 픽셀 크기). 픽셀 화면이 꺼져 있으면 창 크기 */
+	float2_t Get_PixelScreenSize();
 #ifdef _DEBUG
 	HRESULT Add_DebugComponent(shared_ptr<class CComponent> pDebugComponent);
 #endif

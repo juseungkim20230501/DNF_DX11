@@ -23,6 +23,7 @@ public:
 	/* 픽셀 화면: 월드를 iWidth x iHeight 렌더 타깃에 1배로 그린 뒤 백 버퍼 크기로 확대한다 (0, 0 = 끔, 백 버퍼에 바로 그림).
 	   크기가 바뀔 때만 렌더 타깃을 다시 만든다 */
 	HRESULT Set_PixelScreen(uint32_t iWidth, uint32_t iHeight);
+	bool_t Get_PixelScreen(uint32_t& iOutWidth, uint32_t& iOutHeight) const { iOutWidth = m_iPixelWidth; iOutHeight = m_iPixelHeight; return m_iPixelWidth && m_iPixelHeight; }
 
 #ifdef _DEBUG
 	HRESULT Add_DebugComponent(shared_ptr<CComponent> pDebugComponent);

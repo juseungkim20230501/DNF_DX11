@@ -272,6 +272,14 @@ HRESULT CGameInstance::Set_PixelScreen(uint32_t iWidth, uint32_t iHeight)
 	return m_pRenderer->Set_PixelScreen(iWidth, iHeight);
 }
 
+float2_t CGameInstance::Get_PixelScreenSize()
+{
+	uint32_t iWidth = {}, iHeight = {};
+	if (!m_pRenderer->Get_PixelScreen(iWidth, iHeight))
+		return m_vViewportDesc;
+	return float2_t(static_cast<f32_t>(iWidth), static_cast<f32_t>(iHeight));
+}
+
 #ifdef _DEBUG
 HRESULT CGameInstance::Add_DebugComponent(shared_ptr<class CComponent> pDebugComponent)
 {

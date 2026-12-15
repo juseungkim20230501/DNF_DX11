@@ -17,6 +17,7 @@
     <ClCompile Include="..\Private\Actor.cpp" />
     <ClCompile Include="..\Private\HitReaction.cpp" />
     <ClCompile Include="..\Private\BackGround.cpp" />
+    <ClCompile Include="..\Private\Camera_Player.cpp" />
     <ClCompile Include="..\Private\DamageFont.cpp" />
     <ClCompile Include="..\Private\HitEffect.cpp" />
     <ClCompile Include="..\Private\DeathBurst.cpp" />
@@ -67,6 +68,7 @@
     <ClInclude Include="..\Public\Actor.h" />
     <ClInclude Include="..\Public\HitReaction.h" />
     <ClInclude Include="..\Public\BackGround.h" />
+    <ClInclude Include="..\Public\Camera_Player.h" />
     <ClInclude Include="..\Public\DamageFont.h" />
     <ClInclude Include="..\Public\HitEffect.h" />
     <ClInclude Include="..\Public\DeathBurst.h" />

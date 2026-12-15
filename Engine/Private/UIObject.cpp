@@ -87,8 +87,7 @@ void CUIObject::Set_Visible(bool_t isVisible)
 
 float2_t CUIObject::Get_ViewSize() const
 {
-	const float4x4_t* pProj = CGameInstance::Get().Get_Transform(D3DTS::PROJ);
-	return float2_t(2.f / pProj->_11, fabsf(2.f / pProj->_22));
+	return CGameInstance::Get().Get_PixelScreenSize();
 }
 
 void CUIObject::Update_Mouse()
