@@ -1,15 +1,38 @@
 # 던전앤파이터 전투 모작 (DNF_DX11)
 
+[![플레이 영상](https://img.youtube.com/vi/KMZyctbU96w/hqdefault.jpg)](https://youtu.be/KMZyctbU96w)
+
+**▶ [플레이 영상 보기](https://youtu.be/KMZyctbU96w)**
+
 C++17과 DirectX 11 자체 엔진으로 만든 던전앤파이터 전투 모작입니다.
 1인 전투에서 멈추지 않고 Winsock TCP 서버와 2인 파티 플레이까지 구현했습니다.
 
-- 개발 기간: 2026.12.09 ~ 2026.12.16 (1인)
-- 사용 기술: C++17, DirectX 11, Winsock TCP, ImGui, FMOD
-- 플레이 영상: https://youtu.be/KMZyctbU96w
+| | |
+|---|---|
+| 기간 | 2026.12.09 ~ 2026.12.16 (1인) |
+| 범위 | 엔진 · 클라이언트 · 서버 · 툴 · 테스트 |
+| 기술 | C++17, DirectX 11, Winsock TCP, ImGui, FMOD |
 
 > 이 프로젝트는 학습과 포트폴리오 목적의 모작입니다. 원작 리소스의 저작권은 네오플에 있으며,
 > 스프라이트·사운드·데이터 파일은 저장소에 포함하지 않았습니다. 그래서 저장소만으로는 실행되지 않습니다.
 > 동작은 위 영상에서 확인할 수 있습니다.
+
+---
+
+## 핵심 요약
+
+| 주제 | 한 줄 요약 | 자세히 |
+|---|---|---|
+| 2.5D 전투 판정 | 좌우·깊이·높이 3축이 모두 겹쳐야 맞는 판정과 바닥 타원 판정. 히트 구간과 캔슬 시점은 JSON으로 분리해 실행 중에 편집 | [2. 전투와 판정](#2-전투와-판정) |
+| 2인 파티 동기화 | 네트워크 라이브러리 없이 Winsock TCP. 수신 스레드 → 큐 → 로직 스레드 하나 구조라 게임 상태에 락이 없음. 방장이 나가면 3초 안에 인계 | [3. 네트워크](#3-네트워크) |
+| 합류 순간 216ms → 16ms | 파티원 합류 때 화면이 멈칫하는 원인을 측정으로 찾아 리소스 공유 구조로 해결 | [4. 리소스 공유](#4-리소스-공유) |
+| 테스트로 검증 | 패킷을 318가지 위치에서 잘라 넣는 조립기 테스트, 20만 개 × 2 스레드 큐 테스트, 30분 반복 테스트 | [5. 테스트와 측정](#5-테스트와-측정) |
+| 직접 확인한 사실 | Windows에서 막힌 `recv`는 `shutdown`으로 깨어나지 않는다는 것을 검증 프로그램으로 확인하고 종료 순서를 다시 정함 | [6. 만들면서 확인한 것](#6-만들면서-확인한-것) |
+
+<!-- GIF 1: 판정 박스 표시를 켠 채 콤보 → 스킬 캔슬, 5~8초 -->
+<!-- GIF 2: 창 2개를 나란히 두고 파티 플레이(한쪽이 때리면 다른 쪽에서도 반응), 8초 -->
+<!-- GIF 3: ImGui 편집기에서 일시정지 → 프레임 스텝 → 히트 구간 수정 → 저장, 8초 -->
+<!-- GIF 4: 방장 창을 끄면 남은 창이 몬스터를 넘겨받는 장면, 6초 -->
 
 ---
 
@@ -27,25 +50,7 @@ C++17과 DirectX 11 자체 엔진으로 만든 던전앤파이터 전투 모작�
 
 ---
 
-## 2. 프로젝트 구조
-
-```
-Engine/   DLL. 다른 2D 게임에서도 그대로 쓸 수 있는 것만 둔다
-          스프라이트 배치 렌더러, 애니메이터, 3축 판정(BOX3·ELLIPSE3),
-          소켓 클라이언트, 패킷 조립기, 메시지 큐, 프로토타입 매니저, 사운드
-Client/   던파 규칙
-          2.5D 이동, 콤보·캔슬, 피격 반응, 패킷 종류와 적용, ImGui 편집기
-Server/   콘솔 서버. Engine.dll 없이 헤더만 포함해 빌드 (ws2_32만 링크)
-Tests/    NetTest 콘솔 테스트
-```
-
-Engine과 Client를 나눈 기준은 하나입니다. "던파가 아닌 다른 2D 게임에서도 그대로 쓸 수 있는가?"
-그렇다면 Engine, 아니면 Client에 둡니다. 예를 들어 3축 범위가 겹치는지 계산하는 코드는 Engine에 있고,
-어느 축이 깊이이고 어느 축이 점프 높이인지는 Client가 정합니다.
-
----
-
-## 3. 전투와 판정
+## 2. 전투와 판정
 
 ### 좌표계
 좌우(x), 깊이(y), 점프 높이(z)를 분리했습니다. 그림자는 (x, y)에 그리고, 그리는 순서는 y로 정렬합니다.
@@ -60,9 +65,11 @@ Engine과 Client를 나눈 기준은 하나입니다. "던파가 아닌 다른 2
 판정을 박스로 두면 "고리 밖인데 맞는" 구간이 생겨서, 바닥 타원 + 높이 구간으로 된 `ELLIPSE3`를 추가했습니다.
 축마다 반지름으로 나눠 단위 원과 사각형의 겹침으로 바꾸기 때문에 근사가 아니라 정확한 판정입니다.
 
+**코드**: [3축 박스 판정 `BOX3::Intersects`](https://github.com/juseungkim20230501/DNF_DX11/blob/c8f7f2b64dff15d43a334c016d72770eb9326d50/Engine/Public/Box3.h#L24) · [타원 판정 `ELLIPSE3::Intersects`](https://github.com/juseungkim20230501/DNF_DX11/blob/c8f7f2b64dff15d43a334c016d72770eb9326d50/Engine/Public/Ellipse3.h#L39) · [캔슬 시점 데이터 로드](https://github.com/juseungkim20230501/DNF_DX11/blob/c8f7f2b64dff15d43a334c016d72770eb9326d50/Client/Private/ActionTable.cpp#L39) · [피격 판정 적용 `CCombatResolver`](https://github.com/juseungkim20230501/DNF_DX11/blob/c8f7f2b64dff15d43a334c016d72770eb9326d50/Client/Private/CombatResolver.cpp#L119) · [ImGui 편집기](https://github.com/juseungkim20230501/DNF_DX11/blob/c8f7f2b64dff15d43a334c016d72770eb9326d50/Client/Private/Level_Field_Debug.cpp#L256)
+
 ---
 
-## 4. 네트워크
+## 3. 네트워크
 
 ### 스레드 구조
 
@@ -112,9 +119,13 @@ TCP는 보낸 단위대로 도착하지 않습니다. 받은 바이트를 모아
 파티 상태(초대, 수락, 탈퇴, 파티장 승계)는 서버가 관리합니다. 초대가 상대에게 정확히 가야 하고,
 누가 어느 파티인지 모두가 같은 답을 봐야 하기 때문입니다. 그 밖의 게임 패킷은 서버가 그대로 전달합니다.
 
+**코드**: [패킷 조립기](https://github.com/juseungkim20230501/DNF_DX11/blob/c8f7f2b64dff15d43a334c016d72770eb9326d50/Engine/Public/PacketAssembler.h#L49) · [메시지 큐](https://github.com/juseungkim20230501/DNF_DX11/blob/c8f7f2b64dff15d43a334c016d72770eb9326d50/Engine/Public/MessageQueue.h#L27) · [클라이언트 종료 순서 `CNetClient::Disconnect`](https://github.com/juseungkim20230501/DNF_DX11/blob/c8f7f2b64dff15d43a334c016d72770eb9326d50/Engine/Private/NetClient.cpp#L36) · [서버 로직 스레드 `CServer::Logic_Loop`](https://github.com/juseungkim20230501/DNF_DX11/blob/c8f7f2b64dff15d43a334c016d72770eb9326d50/Server/Private/Server.cpp#L148) · [세션 수신 스레드](https://github.com/juseungkim20230501/DNF_DX11/blob/c8f7f2b64dff15d43a334c016d72770eb9326d50/Server/Private/Session.cpp#L55) · [전송·보간 간격 상수](https://github.com/juseungkim20230501/DNF_DX11/blob/c8f7f2b64dff15d43a334c016d72770eb9326d50/Client/Public/NetSync.h#L114) · [스냅샷 보간 `Sample_Pose`](https://github.com/juseungkim20230501/DNF_DX11/blob/c8f7f2b64dff15d43a334c016d72770eb9326d50/Client/Private/NetSync.cpp#L774) · [방장 선택 `Get_MonsterHostID`](https://github.com/juseungkim20230501/DNF_DX11/blob/c8f7f2b64dff15d43a334c016d72770eb9326d50/Client/Private/NetSync.cpp#L537) · [피격 반응 예측 `CMonster::Predict_Hit`](https://github.com/juseungkim20230501/DNF_DX11/blob/c8f7f2b64dff15d43a334c016d72770eb9326d50/Client/Private/Monster.cpp#L463)
+
 ---
 
-## 5. 리소스 공유: 합류 순간 216ms → 16ms
+## 4. 리소스 공유
+
+**파티원이 합류하는 순간의 최대 프레임 시간을 216ms에서 16ms로 줄였습니다.**
 
 두 클라이언트를 같이 돌려 보니 파티원이 합류하는 순간 화면이 멈칫했습니다.
 창 제목에 1초 단위 최대 프레임 시간을 표시해 재 보니 216ms였습니다.
@@ -134,9 +145,11 @@ TCP는 보낸 단위대로 도착하지 않습니다. 받은 바이트를 모아
 로더 스레드의 등록과 메인 스레드의 복제가 겹칠 수 있어서 프로토타입 맵은 `shared_mutex`로 보호합니다.
 새 리소스 매니저를 만들지 않고 기존 프로토타입 매니저의 원본 → 복제 구조를 그대로 썼습니다.
 
+**코드**: [프로토타입 매니저의 `shared_mutex` 보호](https://github.com/juseungkim20230501/DNF_DX11/blob/c8f7f2b64dff15d43a334c016d72770eb9326d50/Engine/Private/Prototype_Manager.cpp#L31)
+
 ---
 
-## 6. 테스트와 측정
+## 5. 테스트와 측정
 
 ### 콘솔 테스트 (`Tests/NetTest`)
 | 대상 | 확인하는 것 |
@@ -158,9 +171,19 @@ TCP는 보낸 단위대로 도착하지 않습니다. 받은 바이트를 모아
 ### 프레임 시간
 고블린 25마리를 한 방에 두고 40초 동안 쟀을 때 최대 프레임 시간은 16~17ms였습니다(Debug, 60FPS 고정).
 
+**코드**: [`Tests/Private/NetTest.cpp`](https://github.com/juseungkim20230501/DNF_DX11/blob/c8f7f2b64dff15d43a334c016d72770eb9326d50/Tests/Private/NetTest.cpp#L46) (조립기 → 큐 → 클라이언트 → 서버 → 파티 순으로 실행)
+
+### 직접 돌려보기
+리소스 없이 실행됩니다.
+
+1. Visual Studio 2022에서 `DNF.sln`을 열고 x64로 Engine → Tests(NetTest)를 빌드합니다.
+2. `NetTest.exe`를 실행합니다. 항목마다 `[OK]` / `[FAIL]`이 찍히고, 모두 통과하면 마지막 줄에 `전부 통과`가 출력됩니다.
+
+<!-- 여기에 NetTest.exe 실제 콘솔 출력을 붙여 넣기 (코드 블록) -->
+
 ---
 
-## 7. 만들면서 확인한 것
+## 6. 만들면서 확인한 것
 
 **Windows에서 막힌 `recv`는 `shutdown`으로 깨어나지 않는다.**
 종료할 때 `shutdown`을 부르면 수신 스레드가 끝날 것으로 계획했는데 스레드가 끝나지 않았습니다.
@@ -176,6 +199,26 @@ TCP는 보낸 단위대로 도착하지 않습니다. 받은 바이트를 모아
 
 **부피 없는 박스가 겹친다고 나온다.**
 3축 판정 단독 테스트에서, 폭이 0인 박스가 상대 박스 안쪽에 있으면 겹친다고 나오는 버그를 찾아 유효성 검사를 추가했습니다.
+
+**코드**: [종료 순서와 이유를 적은 주석](https://github.com/juseungkim20230501/DNF_DX11/blob/c8f7f2b64dff15d43a334c016d72770eb9326d50/Engine/Private/NetClient.cpp#L36) · [`::bind` 사용](https://github.com/juseungkim20230501/DNF_DX11/blob/c8f7f2b64dff15d43a334c016d72770eb9326d50/Server/Private/Server.cpp#L38) · [박스 유효성 검사 `Is_Valid`](https://github.com/juseungkim20230501/DNF_DX11/blob/c8f7f2b64dff15d43a334c016d72770eb9326d50/Engine/Public/Box3.h#L17)
+
+---
+
+## 7. 프로젝트 구조
+
+```
+Engine/   DLL. 다른 2D 게임에서도 그대로 쓸 수 있는 것만 둔다
+          스프라이트 배치 렌더러, 애니메이터, 3축 판정(BOX3·ELLIPSE3),
+          소켓 클라이언트, 패킷 조립기, 메시지 큐, 프로토타입 매니저, 사운드
+Client/   던파 규칙
+          2.5D 이동, 콤보·캔슬, 피격 반응, 패킷 종류와 적용, ImGui 편집기
+Server/   콘솔 서버. Engine.dll 없이 헤더만 포함해 빌드 (ws2_32만 링크)
+Tests/    NetTest 콘솔 테스트
+```
+
+Engine과 Client를 나눈 기준은 하나입니다. "던파가 아닌 다른 2D 게임에서도 그대로 쓸 수 있는가?"
+그렇다면 Engine, 아니면 Client에 둡니다. 예를 들어 3축 범위가 겹치는지 계산하는 코드는 Engine에 있고,
+어느 축이 깊이이고 어느 축이 점프 높이인지는 Client가 정합니다.
 
 ---
 
